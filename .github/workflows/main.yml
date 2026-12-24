@@ -37,6 +37,7 @@ jobs:
       - name: Install uploaded Spectra photos
         run: |
           mkdir -p "$PROJECT_DIR/app/src/main/res/drawable-nodpi"
+          rm -f "$PROJECT_DIR/app/src/main/res/drawable-nodpi/spectra_off.png" "$PROJECT_DIR/app/src/main/res/drawable-nodpi/spectra_on.png"
           unzip -oq Spectra-Live-Wallpaper-photos.zip spectra_off.jpg spectra_on.jpg -d /tmp/spectra-photos
           cp /tmp/spectra-photos/spectra_off.jpg "$PROJECT_DIR/app/src/main/res/drawable-nodpi/spectra_off.jpg"
           cp /tmp/spectra-photos/spectra_on.jpg "$PROJECT_DIR/app/src/main/res/drawable-nodpi/spectra_on.jpg"
