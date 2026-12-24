@@ -194,34 +194,99 @@ class SpectraWallpaperService : WallpaperService() {
         private fun drawEffects(c: Canvas) {
             val w = c.width.toFloat()
             val h = c.height.toFloat()
+            val groundY = h * .79f
+
+            // Rain: several visual depths, varied streak length and speed.
             when (weatherCode) {
-                in 51..67, in 80..82 -> {
-                    paint.color = Color.argb(125, 100, 175, 230)
-                    paint.strokeWidth = 2f
-                    rain.forEach {
-                        it.y += it.speed
-                        if (it.y > 1.05f) { it.y = -.05f; it.x = random.nextFloat() }
-                        c.drawLine(it.x * w, it.y * h, (it.x - .012f) * w, (it.y + .035f) * h, paint)
+                in 51..67, in 80..82, in 95..99 -> {
+                    rain.forEachIndexed { index, p ->
+                        p.y += p.speed * (if (index % 3 == 0) 1.7f else 1f)
+                        p.x -= p.speed * .20f
+                        if (p.y > 1.04f || p.x < -.05f) {
+                            p.y = -.04f
+                            p.x = random.nextFloat() * 1.08f
+                        }
+                        val depth = (index % 4) / 3f
+                        val alpha = (65 + depth * 125).toInt()
+                        paint.color = Color.argb(alpha, 145, 195, 235)
+                        paint.strokeWidth = .7f + depth * 2.2f
+                        paint.strokeCap = Paint.Cap.ROUND
+                        val length = h * (.010f + depth * .027f)
+                        c.drawLine(p.x * w, p.y * h, p.x * w - length * .22f, p.y * h + length, paint)
                     }
+
+                    // Fine spray and small impacts over the wet road.
+                    paint.color = Color.argb(75, 155, 195, 225)
+                    paint.strokeWidth = 1.2f
+                    repeat(24) { i ->
+                        val phase = (frame * .018f + i * .417f) % 1f
+                        val x = ((i * .173f) % 1f) * w
+                        val y = groundY + phase * h * .16f
+                        val radius = 1.2f + phase * 3.5f
+                        paint.style = Paint.Style.STROKE
+                        c.drawCircle(x, y, radius, paint)
+                    }
+                    paint.style = Paint.Style.FILL
+
+                    // A subtle cool haze makes the rain sit inside the scene.
+                    paint.shader = LinearGradient(0f, h * .48f, 0f, h * .94f,
+                        intArrayOf(Color.TRANSPARENT, Color.argb(28, 80, 125, 175), Color.TRANSPARENT),
+                        floatArrayOf(0f, .62f, 1f), Shader.TileMode.CLAMP)
+                    c.drawRect(0f, h * .48f, w, h * .94f, paint)
+                    paint.shader = null
                 }
                 in 71..77, 85, 86 -> {
-                    paint.color = Color.argb(220, 245, 250, 255)
-                    snow.forEach {
-                        it.y += it.speed
-                        it.x += kotlin.math.sin(frame * .025 + it.y * 12).toFloat() * .0007f
-                        if (it.y > 1.04f) { it.y = -.03f; it.x = random.nextFloat() }
-                        c.drawCircle(it.x * w, it.y * h, it.size, paint)
+                    // Snow: varied sizes, drift and a little foreground depth.
+                    snow.forEachIndexed { index, p ->
+                        val depth = (index % 5) / 4f
+                        p.y += p.speed * (1f + depth * 1.8f)
+                        p.x += kotlin.math.sin(frame * (.012 + depth * .012) + p.y * 9).toFloat() * (.00035f + depth * .0008f)
+                        if (p.y > 1.04f) { p.y = -.03f; p.x = random.nextFloat() }
+                        val radius = p.size * (.65f + depth * 1.2f)
+                        paint.color = Color.argb((110 + depth * 130).toInt(), 245, 249, 255)
+                        c.drawCircle(p.x * w, p.y * h, radius, paint)
+                        if (depth > .65f) {
+                            paint.color = Color.argb(55, 220, 235, 255)
+                            c.drawCircle(p.x * w - radius * .35f, p.y * h - radius * .35f, radius * 1.8f, paint)
+                        }
                     }
                 }
-                45, 48 -> fog.forEach {
-                    it.x += .0005f
-                    if (it.x > 1.2f) it.x = -.2f
-                    paint.color = Color.argb(25, 220, 230, 240)
-                    c.drawOval(RectF(it.x * w - w * it.size, it.y * h, it.x * w + w * it.size, it.y * h + h * .055f), paint)
+                45, 48 -> {
+                    // Fog bands with soft edges, drifting independently.
+                    fog.forEachIndexed { index, p ->
+                        p.x += .00022f + (index % 3) * .00012f
+                        if (p.x > 1.35f) p.x = -.35f
+                        val y = h * (.34f + p.y * .42f)
+                        val band = RectF(p.x * w - w * .34f, y, p.x * w + w * .34f, y + h * .075f)
+                        paint.shader = LinearGradient(band.left, y, band.right, y,
+                            intArrayOf(Color.TRANSPARENT, Color.argb(34, 190, 205, 220), Color.argb(48, 205, 215, 228), Color.TRANSPARENT),
+                            floatArrayOf(0f, .35f, .65f, 1f), Shader.TileMode.CLAMP)
+                        c.drawRect(band, paint)
+                        paint.shader = null
+                    }
                 }
-                else -> if (weatherCode in 1..3) {
-                    paint.color = Color.argb(22, 170, 205, 235)
-                    c.drawCircle(w * .84f, h * .15f, w * .16f, paint)
+                in 1..3 -> {
+                    // Thin high cloud veil; clear weather (code 0) stays untouched.
+                    paint.shader = LinearGradient(0f, h * .12f, 0f, h * .68f,
+                        intArrayOf(Color.argb(0, 175, 195, 220), Color.argb(if (weatherCode == 3) 38 else 17, 165, 185, 210), Color.TRANSPARENT),
+                        floatArrayOf(0f, .52f, 1f), Shader.TileMode.CLAMP)
+                    c.drawRect(0f, h * .12f, w, h * .68f, paint)
+                    paint.shader = null
+                }
+            }
+
+            // Thunderstorm: brief double flash, not a constant white overlay.
+            if (weatherCode in 95..99) {
+                val phase = frame % 1700L
+                val flash = when (phase) {
+                    in 0L..1L -> 78
+                    in 3L..4L -> 38
+                    in 7L..8L -> 105
+                    else -> 0
+                }
+                if (flash > 0) {
+                    paint.color = Color.argb(flash, 190, 215, 255)
+                    c.drawRect(0f, 0f, w, h, paint)
                 }
             }
         }
