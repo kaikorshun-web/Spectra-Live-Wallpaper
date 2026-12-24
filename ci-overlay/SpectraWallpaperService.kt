@@ -122,7 +122,6 @@ class SpectraWallpaperService : WallpaperService() {
                         val h = bitmap.height * scale
                         canvas.drawBitmap(bitmap, null, RectF((canvas.width - w) / 2f, (canvas.height - h) / 2f, (canvas.width + w) / 2f, (canvas.height + h) / 2f), imagePaint)
                     }
-                    drawPlate(canvas)
                     drawEffects(canvas)
                 }
             } catch (_: Exception) {
