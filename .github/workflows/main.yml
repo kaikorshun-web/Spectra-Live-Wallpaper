@@ -34,24 +34,44 @@ jobs:
             exit 1
           fi
           PROJECT_DIR=$(dirname "$SETTINGS")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project directory: $PROJECT_DIR"
+          find "$PROJECT_DIR" -maxdepth 2 -type f | sort
 
-      - name: Fix Java compatibility
+      - name: Align Java and Kotlin JVM targets
         run: |
-          cat > fix.gradle <<'EOF'
-          allprojects {
-              tasks.withType(JavaCompile).configureEach {
-                  sourceCompatibility = '17'
-                  targetCompatibility = '17'
+          APP_GRADLE="$PROJECT_DIR/app/build.gradle"
+          if [ ! -f "$APP_GRADLE" ]; then
+            APP_GRADLE="$PROJECT_DIR/app/build.gradle.kts"
+          fi
+          if [ ! -f "$APP_GRADLE" ]; then
+            echo "App Gradle file not found"
+            exit 1
+          fi
+          cat >> "$APP_GRADLE" <<'EOF'
+
+          // CI compatibility: use the same JVM target for Java and Kotlin.
+          android {
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+
+          tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+              kotlinOptions {
+                  jvmTarget = "17"
               }
           }
           EOF
+          echo "Updated JVM targets in $APP_GRADLE"
 
       - name: Build APK
-        run: gradle -p "$PROJECT_DIR" --init-script "$GITHUB_WORKSPACE/fix.gradle" assembleDebug
+        run: gradle -p "$PROJECT_DIR" assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Spectra-APK
           path: '**/build/outputs/apk/debug/*.apk'
+          if-no-files-found: error
