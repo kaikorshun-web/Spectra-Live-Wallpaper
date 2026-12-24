@@ -15,6 +15,8 @@ import java.util.Locale
 import java.util.Random
 import kotlin.math.max
 
+private data class Particle(var x: Float, var y: Float, val speed: Float, val size: Float)
+
 class SpectraWallpaperService : WallpaperService() {
     override fun onCreateEngine(): Engine = SpectraEngine()
 
@@ -33,7 +35,6 @@ class SpectraWallpaperService : WallpaperService() {
         private var lastUpdate = 0L
         private var loading = false
         private var frame = 0L
-        private data class Particle(var x: Float, var y: Float, val speed: Float, val size: Float)
         private val rain = ArrayList<Particle>()
         private val snow = ArrayList<Particle>()
         private val fog = ArrayList<Particle>()
