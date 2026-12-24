@@ -135,7 +135,7 @@ class SpectraWallpaperService : WallpaperService() {
             val w = c.width.toFloat()
             val h = c.height.toFloat()
             // Standard Russian plate proportions, with a separate regional field.
-            val plate = RectF(w * .345f, h * .645f, w * .655f, h * .696f)
+            val plate = RectF(w * .345f, h * .6515f, w * .655f, h * .6895f)
             val ph = plate.height()
             val pw = plate.width()
 
