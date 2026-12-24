@@ -134,44 +134,53 @@ class SpectraWallpaperService : WallpaperService() {
         private fun drawPlate(c: Canvas) {
             val w = c.width.toFloat()
             val h = c.height.toFloat()
+            // Standard Russian plate proportions, with a separate regional field.
             val plate = RectF(w * .345f, h * .645f, w * .655f, h * .696f)
             val ph = plate.height()
+            val pw = plate.width()
 
             paint.style = Paint.Style.FILL
             paint.color = Color.rgb(250, 250, 246)
-            c.drawRoundRect(plate, ph * .035f, ph * .035f, paint)
+            c.drawRoundRect(plate, ph * .025f, ph * .025f, paint)
 
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = max(1.5f, ph * .018f)
             paint.color = Color.rgb(25, 25, 25)
-            c.drawRoundRect(plate, ph * .035f, ph * .035f, paint)
+            c.drawRoundRect(plate, ph * .025f, ph * .025f, paint)
             paint.style = Paint.Style.FILL
             paint.color = Color.BLACK
             paint.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             paint.textAlign = Paint.Align.CENTER
 
-            // Main registration: six characters, fitted to the left field only.
-            val mainCenterX = plate.left + plate.width() * .405f
-            val mainMaxWidth = plate.width() * .70f
-            paint.textSize = ph * .67f
+            // Six main characters stay strictly inside the large left section.
+            val mainCenterX = plate.left + pw * .365f
+            val mainMaxWidth = pw * .69f
             val mainText = "Е366ХВ"
+            paint.textSize = ph * .62f
             val measured = paint.measureText(mainText)
             if (measured > mainMaxWidth) paint.textSize *= mainMaxWidth / measured
-            val baseline = plate.top + ph * .735f
-            c.drawText(mainText, mainCenterX, baseline, paint)
+            c.drawText(mainText, mainCenterX, plate.top + ph * .735f, paint)
 
-            // Region code and RUS occupy their own right-hand column.
-            val regionX = plate.left + plate.width() * .825f
-            paint.textSize = ph * .31f
-            c.drawText("10", regionX, plate.top + ph * .39f, paint)
-            paint.textSize = ph * .205f
-            c.drawText("RUS", regionX - plate.width() * .008f, plate.top + ph * .82f, paint)
+            // Narrow right-hand regional field: code above, RUS and flag below.
+            val dividerX = plate.left + pw * .755f
+            paint.color = Color.rgb(45, 45, 45)
+            paint.strokeWidth = max(1f, ph * .014f)
+            c.drawLine(dividerX, plate.top + ph * .08f, dividerX, plate.bottom - ph * .08f, paint)
+
+            val regionCenterX = plate.left + pw * .865f
+            paint.color = Color.BLACK
+            paint.textSize = ph * .30f
+            c.drawText("10", regionCenterX, plate.top + ph * .39f, paint)
+
+            val rusCenterX = plate.left + pw * .835f
+            paint.textSize = ph * .19f
+            c.drawText("RUS", rusCenterX, plate.top + ph * .84f, paint)
 
             val flag = RectF(
-                plate.left + plate.width() * .895f,
-                plate.top + ph * .67f,
-                plate.left + plate.width() * .965f,
-                plate.top + ph * .79f
+                plate.left + pw * .895f,
+                plate.top + ph * .68f,
+                plate.left + pw * .965f,
+                plate.top + ph * .80f
             )
             paint.color = Color.WHITE
             c.drawRect(flag.left, flag.top, flag.right, flag.top + flag.height() / 3f, paint)
