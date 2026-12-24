@@ -135,31 +135,51 @@ class SpectraWallpaperService : WallpaperService() {
             val w = c.width.toFloat()
             val h = c.height.toFloat()
             val plate = RectF(w * .345f, h * .645f, w * .655f, h * .696f)
+            val ph = plate.height()
+
             paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(248, 248, 242)
-            c.drawRoundRect(plate, 5f, 5f, paint)
+            paint.color = Color.rgb(250, 250, 246)
+            c.drawRoundRect(plate, ph * .035f, ph * .035f, paint)
+
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = max(2f, w * .0022f)
+            paint.strokeWidth = max(1.5f, ph * .018f)
             paint.color = Color.rgb(25, 25, 25)
-            c.drawRoundRect(plate, 5f, 5f, paint)
+            c.drawRoundRect(plate, ph * .035f, ph * .035f, paint)
             paint.style = Paint.Style.FILL
             paint.color = Color.BLACK
             paint.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             paint.textAlign = Paint.Align.CENTER
-            paint.textSize = h * .033f
-            c.drawText("Е366ХВ", plate.left + plate.width() * .43f, plate.top + plate.height() * .69f, paint)
-            paint.textSize = h * .019f
-            c.drawText("10", plate.left + plate.width() * .79f, plate.top + plate.height() * .48f, paint)
-            paint.textSize = h * .0105f
-            c.drawText("RUS", plate.left + plate.width() * .79f, plate.top + plate.height() * .82f, paint)
-            val flag = RectF(plate.left + plate.width() * .865f, plate.top + plate.height() * .66f,
-                plate.left + plate.width() * .965f, plate.top + plate.height() * .75f)
+
+            // Main registration: six characters, fitted to the left field only.
+            val mainCenterX = plate.left + plate.width() * .405f
+            val mainMaxWidth = plate.width() * .70f
+            paint.textSize = ph * .67f
+            val mainText = "Е366ХВ"
+            val measured = paint.measureText(mainText)
+            if (measured > mainMaxWidth) paint.textSize *= mainMaxWidth / measured
+            val baseline = plate.top + ph * .735f
+            c.drawText(mainText, mainCenterX, baseline, paint)
+
+            // Region code and RUS occupy their own right-hand column.
+            val regionX = plate.left + plate.width() * .825f
+            paint.textSize = ph * .31f
+            c.drawText("10", regionX, plate.top + ph * .39f, paint)
+            paint.textSize = ph * .205f
+            c.drawText("RUS", regionX - plate.width() * .008f, plate.top + ph * .82f, paint)
+
+            val flag = RectF(
+                plate.left + plate.width() * .895f,
+                plate.top + ph * .67f,
+                plate.left + plate.width() * .965f,
+                plate.top + ph * .79f
+            )
             paint.color = Color.WHITE
             c.drawRect(flag.left, flag.top, flag.right, flag.top + flag.height() / 3f, paint)
             paint.color = Color.rgb(0, 57, 166)
             c.drawRect(flag.left, flag.top + flag.height() / 3f, flag.right, flag.top + flag.height() * 2f / 3f, paint)
             paint.color = Color.rgb(213, 43, 30)
             c.drawRect(flag.left, flag.top + flag.height() * 2f / 3f, flag.right, flag.bottom, paint)
+
             paint.textAlign = Paint.Align.LEFT
         }
 
