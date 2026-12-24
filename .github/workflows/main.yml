@@ -8,6 +8,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -27,19 +28,30 @@ jobs:
         run: |
           mkdir extracted
           unzip -q Spectra-Live-Wallpaper-ready.zip -d extracted
-          SETTINGS=$(find extracted -name settings.gradle -print -quit)
+          SETTINGS=$(find extracted -name settings.gradle -o -name settings.gradle.kts | head -n 1)
           if [ -z "$SETTINGS" ]; then
-            echo "settings.gradle not found in archive"
+            echo "settings.gradle not found"
             exit 1
           fi
           PROJECT_DIR=$(dirname "$SETTINGS")
           echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
 
+      - name: Fix Java compatibility
+        run: |
+          cat > fix.gradle <<'EOF'
+          allprojects {
+              tasks.withType(JavaCompile).configureEach {
+                  sourceCompatibility = '17'
+                  targetCompatibility = '17'
+              }
+          }
+          EOF
+
       - name: Build APK
-        run: gradle -p "$PROJECT_DIR" assembleDebug
+        run: gradle -p "$PROJECT_DIR" --init-script fix.gradle assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Spectra-Live-Wallpaper-APK
-          path: extracted/**/build/outputs/apk/debug/*.apk
+          name: Spectra-APK
+          path: '**/build/outputs/apk/debug/*.apk'
