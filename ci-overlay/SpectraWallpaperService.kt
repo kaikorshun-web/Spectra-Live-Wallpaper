@@ -240,41 +240,79 @@ class SpectraWallpaperService : WallpaperService() {
                     }
                 }
 
-                // Wet-road reflections under the two blue lamps: broken vertical highlights,
-                // with slow shimmer and ripple distortion rather than a flat overlay.
+                // Wet asphalt: layered, broken highlights rather than uniform vertical bars.
+                // These are screen-space effects; the road area is an approximate composition mask.
                 val roadTop = h * .685f
                 val roadBottom = h * .985f
-                val shimmer = .72f + .20f * kotlin.math.sin(now * .045f)
+                val shimmer = .68f + .22f * kotlin.math.sin(now * .037f)
                 for (side in 0..1) {
-                    val cx = w * if (side == 0) .145f else .855f
-                    val spread = w * .075f
-                    for (j in 0..8) {
-                        val phase = (now * (.012f + j * .0007f) + j * .173f + side * .31f) % 1f
+                    val lampX = w * if (side == 0) .145f else .855f
+                    val spread = w * .095f
+                    // Broad, soft light pool fading into the road.
+                    paint.shader = LinearGradient(0f, roadTop, 0f, roadBottom,
+                        intArrayOf(Color.argb(0, 30, 115, 255),
+                            Color.argb(17, 25, 105, 255),
+                            Color.argb(7, 20, 75, 210),
+                            Color.TRANSPARENT),
+                        floatArrayOf(0f, .18f, .62f, 1f), Shader.TileMode.CLAMP)
+                    c.drawOval(RectF(lampX - spread, roadTop, lampX + spread, roadBottom), paint)
+                    paint.shader = null
+
+                    // Irregular, broken reflections with perspective compression.
+                    for (j in 0..24) {
+                        val phase = (now * (.006f + (j % 5) * .0011f) + j * .113f + side * .29f) % 1f
                         val y = roadTop + phase * (roadBottom - roadTop)
-                        val taper = 1f - phase * .72f
-                        val x = cx + kotlin.math.sin(now * .018f + j * 1.7f).toFloat() * w * .008f
-                        val width = (2.0f + (j % 3) * 1.4f) * taper
-                        val alpha = (18f + shimmer * 34f) * taper
-                        paint.shader = LinearGradient(x - spread, y, x + spread, y,
+                        val taper = 1f - phase * .76f
+                        val drift = kotlin.math.sin(now * .013f + j * 1.91f).toFloat()
+                        val x = lampX + drift * spread * .43f
+                        val halfWidth = (w * (.008f + (j % 4) * .003f)) * taper
+                        val height = h * (.0012f + phase * .0032f)
+                        val alpha = ((13f + shimmer * 28f) * taper).toInt()
+                        paint.shader = LinearGradient(x - halfWidth, y, x + halfWidth, y,
                             intArrayOf(Color.TRANSPARENT,
-                                Color.argb(alpha.toInt(), 28, 105, 255),
-                                Color.argb((alpha * .55f).toInt(), 80, 165, 255),
+                                Color.argb(alpha, 24, 93, 235),
+                                Color.argb((alpha * .72f).toInt(), 105, 180, 255),
                                 Color.TRANSPARENT),
-                            floatArrayOf(0f, .42f, .58f, 1f), Shader.TileMode.CLAMP)
-                        c.drawRoundRect(RectF(x - spread, y, x + spread, y + h * (.004f + phase * .006f)),
-                            width, width, paint)
+                            floatArrayOf(0f, .36f, .57f, 1f), Shader.TileMode.CLAMP)
+                        c.drawRoundRect(RectF(x - halfWidth, y, x + halfWidth, y + height),
+                            height, height, paint)
                         paint.shader = null
                     }
-                    // Tiny irregular specular flecks on the asphalt.
-                    for (j in 0..17) {
-                        val phase = (now * (.009f + (j % 4) * .002f) + j * .137f) % 1f
-                        val x = cx + (randomValue(j * 13 + side * 71) - .5f) * spread * 2.2f
+
+                    // Small sharp glints, fixed in place but breathing with the light.
+                    for (j in 0..34) {
+                        val phase = (j * .173f + side * .37f) % 1f
+                        val x = lampX + (randomValue(j * 31 + side * 97) - .5f) * spread * 2f
                         val y = roadTop + phase * (roadBottom - roadTop)
-                        paint.color = Color.argb((12 + shimmer * 26).toInt(), 125, 175, 255)
-                        c.drawCircle(x, y, .6f + phase * 1.5f, paint)
+                        val twinkle = .35f + .65f * kotlin.math.abs(kotlin.math.sin(now * .021f + j * 2.3f))
+                        paint.color = Color.argb((8f + twinkle * 32f).toInt(), 155, 198, 255)
+                        c.drawOval(RectF(x, y, x + .8f + phase * 1.8f, y + .5f + phase),
+                            paint)
                     }
                 }
 
+                // Raindrop impacts on the road: expanding elliptical ripples and short upward splashes.
+                for (i in 0..17) {
+                    val cycle = 42f + (i % 6) * 11f
+                    val phase = ((now + i * 19f) % cycle) / cycle
+                    val x = w * (.12f + randomValue(i * 47 + 9) * .76f)
+                    val y = roadTop + h * (.035f + randomValue(i * 71 + 4) * .24f)
+                    val radius = (2f + phase * 13f) * (h / 1000f).coerceAtLeast(.45f)
+                    val alpha = ((1f - phase) * 62f).toInt()
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = 1f + (1f - phase) * 1.2f
+                    paint.color = Color.argb(alpha, 170, 205, 240)
+                    c.drawOval(RectF(x - radius * 1.8f, y - radius * .34f,
+                        x + radius * 1.8f, y + radius * .34f), paint)
+                    paint.style = Paint.Style.FILL
+                    if (phase < .28f) {
+                        val splashAlpha = ((.28f - phase) * 150f).toInt()
+                        paint.color = Color.argb(splashAlpha, 190, 218, 245)
+                        c.drawLine(x, y, x - radius * .55f, y - radius * 1.5f, paint)
+                        c.drawLine(x, y, x + radius * .42f, y - radius * 1.15f, paint)
+                    }
+                }
+                paint.style = Paint.Style.FILL
                 // A thin atmospheric veil sits only in the distance, not over the whole car.
                 paint.shader = LinearGradient(0f, h * .47f, 0f, h * .79f,
                     intArrayOf(Color.TRANSPARENT, Color.argb(19, 115, 145, 185), Color.TRANSPARENT),
