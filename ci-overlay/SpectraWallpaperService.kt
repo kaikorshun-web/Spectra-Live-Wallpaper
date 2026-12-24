@@ -194,101 +194,158 @@ class SpectraWallpaperService : WallpaperService() {
         private fun drawEffects(c: Canvas) {
             val w = c.width.toFloat()
             val h = c.height.toFloat()
-            val groundY = h * .79f
+            val now = frame.toFloat()
+            val storm = weatherCode in 95..99
+            val raining = weatherCode in 51..67 || weatherCode in 80..82 || storm
+            val snowing = weatherCode in 71..77 || weatherCode == 85 || weatherCode == 86
+            val foggy = weatherCode == 45 || weatherCode == 48
 
-            // Rain: several visual depths, varied streak length and speed.
-            when (weatherCode) {
-                in 51..67, in 80..82, in 95..99 -> {
-                    rain.forEachIndexed { index, p ->
-                        p.y += p.speed * (if (index % 3 == 0) 1.7f else 1f)
-                        p.x -= p.speed * .20f
-                        if (p.y > 1.04f || p.x < -.05f) {
-                            p.y = -.04f
-                            p.x = random.nextFloat() * 1.08f
-                        }
-                        val depth = (index % 4) / 3f
-                        val alpha = (65 + depth * 125).toInt()
-                        paint.color = Color.argb(alpha, 145, 195, 235)
-                        paint.strokeWidth = .7f + depth * 2.2f
-                        paint.strokeCap = Paint.Cap.ROUND
-                        val length = h * (.010f + depth * .027f)
-                        c.drawLine(p.x * w, p.y * h, p.x * w - length * .22f, p.y * h + length, paint)
-                    }
-
-                    // Fine spray and small impacts over the wet road.
-                    paint.color = Color.argb(75, 155, 195, 225)
-                    paint.strokeWidth = 1.2f
-                    repeat(24) { i ->
-                        val phase = (frame * .018f + i * .417f) % 1f
-                        val x = ((i * .173f) % 1f) * w
-                        val y = groundY + phase * h * .16f
-                        val radius = 1.2f + phase * 3.5f
-                        paint.style = Paint.Style.STROKE
-                        c.drawCircle(x, y, radius, paint)
-                    }
-                    paint.style = Paint.Style.FILL
-
-                    // A subtle cool haze makes the rain sit inside the scene.
-                    paint.shader = LinearGradient(0f, h * .48f, 0f, h * .94f,
-                        intArrayOf(Color.TRANSPARENT, Color.argb(28, 80, 125, 175), Color.TRANSPARENT),
-                        floatArrayOf(0f, .62f, 1f), Shader.TileMode.CLAMP)
-                    c.drawRect(0f, h * .48f, w, h * .94f, paint)
-                    paint.shader = null
-                }
-                in 71..77, 85, 86 -> {
-                    // Snow: varied sizes, drift and a little foreground depth.
-                    snow.forEachIndexed { index, p ->
-                        val depth = (index % 5) / 4f
-                        p.y += p.speed * (1f + depth * 1.8f)
-                        p.x += kotlin.math.sin(frame * (.012 + depth * .012) + p.y * 9).toFloat() * (.00035f + depth * .0008f)
-                        if (p.y > 1.04f) { p.y = -.03f; p.x = random.nextFloat() }
-                        val radius = p.size * (.65f + depth * 1.2f)
-                        paint.color = Color.argb((110 + depth * 130).toInt(), 245, 249, 255)
-                        c.drawCircle(p.x * w, p.y * h, radius, paint)
-                        if (depth > .65f) {
-                            paint.color = Color.argb(55, 220, 235, 255)
-                            c.drawCircle(p.x * w - radius * .35f, p.y * h - radius * .35f, radius * 1.8f, paint)
-                        }
-                    }
-                }
-                45, 48 -> {
-                    // Fog bands with soft edges, drifting independently.
-                    fog.forEachIndexed { index, p ->
-                        p.x += .00022f + (index % 3) * .00012f
-                        if (p.x > 1.35f) p.x = -.35f
-                        val y = h * (.34f + p.y * .42f)
-                        val band = RectF(p.x * w - w * .34f, y, p.x * w + w * .34f, y + h * .075f)
-                        paint.shader = LinearGradient(band.left, y, band.right, y,
-                            intArrayOf(Color.TRANSPARENT, Color.argb(34, 190, 205, 220), Color.argb(48, 205, 215, 228), Color.TRANSPARENT),
-                            floatArrayOf(0f, .35f, .65f, 1f), Shader.TileMode.CLAMP)
-                        c.drawRect(band, paint)
-                        paint.shader = null
-                    }
-                }
-                in 1..3 -> {
-                    // Thin high cloud veil; clear weather (code 0) stays untouched.
-                    paint.shader = LinearGradient(0f, h * .12f, 0f, h * .68f,
-                        intArrayOf(Color.argb(0, 175, 195, 220), Color.argb(if (weatherCode == 3) 38 else 17, 165, 185, 210), Color.TRANSPARENT),
-                        floatArrayOf(0f, .52f, 1f), Shader.TileMode.CLAMP)
-                    c.drawRect(0f, h * .12f, w, h * .68f, paint)
+            // Headlamp spill: restrained blue scatter, strongest close to the lamps.
+            if (lightsOn) {
+                val pulse = .82f + .10f * kotlin.math.sin(now * .035f)
+                val lampY = h * .558f
+                for (x in floatArrayOf(w * .145f, w * .855f)) {
+                    paint.shader = RadialGradient(x, lampY, w * .20f,
+                        intArrayOf(Color.argb((22 * pulse).toInt(), 35, 125, 255),
+                            Color.argb((11 * pulse).toInt(), 25, 100, 230), Color.TRANSPARENT),
+                        floatArrayOf(0f, .42f, 1f), Shader.TileMode.CLAMP)
+                    c.drawRect(x - w * .20f, lampY - h * .12f, x + w * .20f, lampY + h * .22f, paint)
                     paint.shader = null
                 }
             }
 
-            // Thunderstorm: brief double flash, not a constant white overlay.
-            if (weatherCode in 95..99) {
-                val phase = frame % 1700L
+            if (raining) {
+                // Three depth planes. The foreground drops are wider, softer and faster.
+                for (i in rain.indices) {
+                    val p = rain[i]
+                    val depth = (i % 9) / 8f
+                    val speed = p.speed * (1.0f + depth * 2.8f)
+                    p.y += speed
+                    p.x -= speed * (.12f + depth * .20f)
+                    if (p.y > 1.03f || p.x < -.06f) {
+                        p.y = -.03f - random.nextFloat() * .15f
+                        p.x = random.nextFloat() * 1.08f
+                    }
+                    val px = p.x * w
+                    val py = p.y * h
+                    val length = h * (.004f + depth * .020f)
+                    paint.color = Color.argb((42 + depth * 125).toInt(), 185, 211, 235)
+                    paint.strokeWidth = .45f + depth * 1.35f
+                    paint.strokeCap = Paint.Cap.ROUND
+                    if (depth > .62f) {
+                        paint.alpha = (35 + depth * 75).toInt()
+                        c.drawLine(px - 1.5f, py, px - length * .12f, py + length, paint)
+                    } else {
+                        c.drawLine(px, py, px - length * .10f, py + length, paint)
+                    }
+                }
+
+                // Wet-road reflections under the two blue lamps: broken vertical highlights,
+                // with slow shimmer and ripple distortion rather than a flat overlay.
+                val roadTop = h * .685f
+                val roadBottom = h * .985f
+                val shimmer = .72f + .20f * kotlin.math.sin(now * .045f)
+                for (side in 0..1) {
+                    val cx = w * if (side == 0) .145f else .855f
+                    val spread = w * .075f
+                    for (j in 0..8) {
+                        val phase = (now * (.012f + j * .0007f) + j * .173f + side * .31f) % 1f
+                        val y = roadTop + phase * (roadBottom - roadTop)
+                        val taper = 1f - phase * .72f
+                        val x = cx + kotlin.math.sin(now * .018f + j * 1.7f).toFloat() * w * .008f
+                        val width = (2.0f + (j % 3) * 1.4f) * taper
+                        val alpha = (18f + shimmer * 34f) * taper
+                        paint.shader = LinearGradient(x - spread, y, x + spread, y,
+                            intArrayOf(Color.TRANSPARENT,
+                                Color.argb(alpha.toInt(), 28, 105, 255),
+                                Color.argb((alpha * .55f).toInt(), 80, 165, 255),
+                                Color.TRANSPARENT),
+                            floatArrayOf(0f, .42f, .58f, 1f), Shader.TileMode.CLAMP)
+                        c.drawRoundRect(RectF(x - spread, y, x + spread, y + h * (.004f + phase * .006f)),
+                            width, width, paint)
+                        paint.shader = null
+                    }
+                    // Tiny irregular specular flecks on the asphalt.
+                    for (j in 0..17) {
+                        val phase = (now * (.009f + (j % 4) * .002f) + j * .137f) % 1f
+                        val x = cx + (randomValue(j * 13 + side * 71) - .5f) * spread * 2.2f
+                        val y = roadTop + phase * (roadBottom - roadTop)
+                        paint.color = Color.argb((12 + shimmer * 26).toInt(), 125, 175, 255)
+                        c.drawCircle(x, y, .6f + phase * 1.5f, paint)
+                    }
+                }
+
+                // A thin atmospheric veil sits only in the distance, not over the whole car.
+                paint.shader = LinearGradient(0f, h * .47f, 0f, h * .79f,
+                    intArrayOf(Color.TRANSPARENT, Color.argb(19, 115, 145, 185), Color.TRANSPARENT),
+                    floatArrayOf(0f, .58f, 1f), Shader.TileMode.CLAMP)
+                c.drawRect(0f, h * .47f, w, h * .79f, paint)
+                paint.shader = null
+            }
+
+            if (snowing) {
+                snow.forEachIndexed { index, p ->
+                    val depth = (index % 6) / 5f
+                    p.y += p.speed * (1f + depth * 2.1f)
+                    p.x += kotlin.math.sin(now * (.009f + depth * .013f) + p.y * 8f).toFloat() * (.00025f + depth * .00075f)
+                    if (p.y > 1.04f) { p.y = -.04f; p.x = random.nextFloat() }
+                    val radius = p.size * (.55f + depth * 1.55f)
+                    paint.color = Color.argb((90 + depth * 145).toInt(), 239, 246, 255)
+                    c.drawCircle(p.x * w, p.y * h, radius, paint)
+                    if (depth > .72f) {
+                        paint.color = Color.argb(34, 225, 239, 255)
+                        c.drawCircle(p.x * w, p.y * h, radius * 2.5f, paint)
+                    }
+                }
+            }
+
+            if (foggy || raining) {
+                // Multiple soft, low-contrast fog sheets with different drift rates.
+                fog.forEachIndexed { index, p ->
+                    p.x += .00010f + (index % 4) * .000055f
+                    if (p.x > 1.45f) p.x = -.45f
+                    val y = h * (.39f + p.y * .40f)
+                    val half = w * (.20f + (index % 3) * .055f)
+                    val alpha = if (foggy) 27 else 10
+                    paint.shader = LinearGradient(p.x * w - half, y, p.x * w + half, y,
+                        intArrayOf(Color.TRANSPARENT,
+                            Color.argb(alpha, 190, 205, 222),
+                            Color.argb((alpha * .72f).toInt(), 205, 216, 230),
+                            Color.TRANSPARENT),
+                        floatArrayOf(0f, .38f, .64f, 1f), Shader.TileMode.CLAMP)
+                    c.drawRect(p.x * w - half, y - h * .025f, p.x * w + half, y + h * .025f, paint)
+                    paint.shader = null
+                }
+            }
+
+            if (weatherCode in 1..3) {
+                paint.shader = LinearGradient(0f, h * .12f, 0f, h * .66f,
+                    intArrayOf(Color.TRANSPARENT,
+                        Color.argb(if (weatherCode == 3) 30 else 13, 165, 185, 210),
+                        Color.TRANSPARENT),
+                    floatArrayOf(0f, .52f, 1f), Shader.TileMode.CLAMP)
+                c.drawRect(0f, h * .12f, w, h * .66f, paint)
+                paint.shader = null
+            }
+
+            if (storm) {
+                val phase = frame % 190L
                 val flash = when (phase) {
-                    in 0L..1L -> 78
-                    in 3L..4L -> 38
-                    in 7L..8L -> 105
+                    in 0L..1L -> 42
+                    in 3L..4L -> 19
+                    in 8L..9L -> 58
                     else -> 0
                 }
                 if (flash > 0) {
                     paint.color = Color.argb(flash, 190, 215, 255)
-                    c.drawRect(0f, 0f, w, h, paint)
+                    c.drawRect(0f, 0f, w, h * .78f, paint)
                 }
             }
+        }
+
+        private fun randomValue(seed: Int): Float {
+            val v = kotlin.math.sin(seed * 12.9898f + frame * .001f) * 43758.5453f
+            return v - kotlin.math.floor(v)
         }
 
         override fun onDestroy() {
