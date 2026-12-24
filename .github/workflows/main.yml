@@ -34,6 +34,12 @@ jobs:
           cp ci-overlay/SpectraWallpaperService.kt "$PROJECT_DIR/app/src/main/java/com/sanek/spectralive/SpectraWallpaperService.kt"
           cp ci-overlay/AndroidManifest.xml "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
           sed -i "s/versionCode 1/versionCode 2/; s/versionName '1.0'/versionName '2.0'/" "$PROJECT_DIR/app/build.gradle" || true
+      - name: Install uploaded Spectra photos
+        run: |
+          mkdir -p "$PROJECT_DIR/app/src/main/res/drawable-nodpi"
+          unzip -oq Spectra-Live-Wallpaper-photos.zip spectra_off.jpg spectra_on.jpg -d /tmp/spectra-photos
+          cp /tmp/spectra-photos/spectra_off.jpg "$PROJECT_DIR/app/src/main/res/drawable-nodpi/spectra_off.jpg"
+          cp /tmp/spectra-photos/spectra_on.jpg "$PROJECT_DIR/app/src/main/res/drawable-nodpi/spectra_on.jpg"
       - name: Align Java and Kotlin JVM targets
         run: |
           APP_GRADLE="$PROJECT_DIR/app/build.gradle"
