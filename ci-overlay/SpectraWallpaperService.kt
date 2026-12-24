@@ -9,9 +9,6 @@ import android.view.SurfaceHolder
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.Random
 import kotlin.math.max
 
@@ -29,8 +26,6 @@ class SpectraWallpaperService : WallpaperService() {
         private var visible = false
         private var offBitmap: Bitmap? = null
         private var onBitmap: Bitmap? = null
-        private var temperature = "--°C"
-        private var condition = "ЗАГРУЗКА ПОГОДЫ"
         private var weatherCode = -1
         private var lastUpdate = 0L
         private var loading = false
@@ -96,11 +91,8 @@ class SpectraWallpaperService : WallpaperService() {
                         requestMethod = "GET"
                     }
                     val current = JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).getJSONObject("current")
-                    val temp = current.getDouble("temperature_2m").toInt()
                     val code = current.getInt("weather_code")
                     handler.post {
-                        temperature = "$temp°C"
-                        condition = describe(code)
                         weatherCode = code
                         loading = false
                         lastUpdate = System.currentTimeMillis()
@@ -109,25 +101,12 @@ class SpectraWallpaperService : WallpaperService() {
                 } catch (_: Exception) {
                     handler.post {
                         loading = false
-                        if (condition == "ЗАГРУЗКА ПОГОДЫ") condition = "НЕТ СВЯЗИ С ПОГОДОЙ"
                         if (visible) drawFrame()
                     }
                 } finally {
                     connection?.disconnect()
                 }
             }.start()
-        }
-
-        private fun describe(code: Int) = when (code) {
-            0 -> "ЯСНО"
-            1, 2 -> "НЕБОЛЬШАЯ ОБЛАЧНОСТЬ"
-            3 -> "ПАСМУРНО"
-            45, 48 -> "ТУМАН"
-            in 51..57 -> "МОРОСЬ"
-            in 61..67, in 80..82 -> "ДОЖДЬ"
-            in 71..77, 85, 86 -> "СНЕГ"
-            in 95..99 -> "ГРОЗА"
-            else -> "ПОГОДА В ПЕТРОЗАВОДСКЕ"
         }
 
         private fun drawFrame() {
@@ -143,7 +122,6 @@ class SpectraWallpaperService : WallpaperService() {
                         val h = bitmap.height * scale
                         canvas.drawBitmap(bitmap, null, RectF((canvas.width - w) / 2f, (canvas.height - h) / 2f, (canvas.width + w) / 2f, (canvas.height + h) / 2f), imagePaint)
                     }
-                    drawWeatherPanel(canvas)
                     drawPlate(canvas)
                     drawEffects(canvas)
                 }
@@ -153,52 +131,35 @@ class SpectraWallpaperService : WallpaperService() {
             }
         }
 
-        private fun drawWeatherPanel(c: Canvas) {
-            val w = c.width.toFloat()
-            val pad = w * .055f
-            val box = RectF(pad, pad * 1.35f, w * .72f, pad * 9.5f)
-            paint.style = Paint.Style.FILL
-            paint.color = Color.argb(165, 5, 12, 22)
-            c.drawRoundRect(box, 22f, 22f, paint)
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 3f
-            paint.color = Color.argb(220, 70, 185, 255)
-            c.drawRoundRect(box, 22f, 22f, paint)
-            paint.style = Paint.Style.FILL
-            paint.color = Color.WHITE
-            paint.typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            paint.textSize = w * .038f
-            c.drawText("ПЕТРОЗАВОДСК", box.left + 22f, box.top + 39f, paint)
-            paint.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-            paint.textSize = w * .092f
-            c.drawText(temperature, box.left + 20f, box.top + 112f, paint)
-            paint.typeface = Typeface.DEFAULT_BOLD
-            paint.textSize = w * .026f
-            paint.color = Color.rgb(130, 205, 255)
-            c.drawText(condition, box.left + 22f, box.top + 151f, paint)
-            paint.color = Color.WHITE
-            paint.textSize = w * .043f
-            c.drawText(SimpleDateFormat("HH:mm", Locale("ru")).format(Date()), box.left + 22f, box.bottom - 12f, paint)
-        }
-
         private fun drawPlate(c: Canvas) {
             val w = c.width.toFloat()
-            val plate = RectF(w * .365f, c.height * .652f, w * .635f, c.height * .681f)
+            val h = c.height.toFloat()
+            val plate = RectF(w * .345f, h * .645f, w * .655f, h * .696f)
             paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(242, 244, 239)
-            c.drawRoundRect(plate, 4f, 4f, paint)
+            paint.color = Color.rgb(248, 248, 242)
+            c.drawRoundRect(plate, 5f, 5f, paint)
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 2f
-            paint.color = Color.DKGRAY
-            c.drawRoundRect(plate, 4f, 4f, paint)
+            paint.strokeWidth = max(2f, w * .0022f)
+            paint.color = Color.rgb(25, 25, 25)
+            c.drawRoundRect(plate, 5f, 5f, paint)
             paint.style = Paint.Style.FILL
             paint.color = Color.BLACK
             paint.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             paint.textAlign = Paint.Align.CENTER
-            paint.textSize = w * .030f
-            c.drawText("Е366ХВ", plate.centerX() - w * .012f, plate.centerY() + w * .009f, paint)
-            paint.textSize = w * .014f
-            c.drawText("10 RUS", plate.right - w * .026f, plate.bottom - w * .004f, paint)
+            paint.textSize = h * .033f
+            c.drawText("Е366ХВ", plate.left + plate.width() * .43f, plate.top + plate.height() * .69f, paint)
+            paint.textSize = h * .019f
+            c.drawText("10", plate.left + plate.width() * .79f, plate.top + plate.height() * .48f, paint)
+            paint.textSize = h * .0105f
+            c.drawText("RUS", plate.left + plate.width() * .79f, plate.top + plate.height() * .82f, paint)
+            val flag = RectF(plate.left + plate.width() * .865f, plate.top + plate.height() * .66f,
+                plate.left + plate.width() * .965f, plate.top + plate.height() * .75f)
+            paint.color = Color.WHITE
+            c.drawRect(flag.left, flag.top, flag.right, flag.top + flag.height() / 3f, paint)
+            paint.color = Color.rgb(0, 57, 166)
+            c.drawRect(flag.left, flag.top + flag.height() / 3f, flag.right, flag.top + flag.height() * 2f / 3f, paint)
+            paint.color = Color.rgb(213, 43, 30)
+            c.drawRect(flag.left, flag.top + flag.height() * 2f / 3f, flag.right, flag.bottom, paint)
             paint.textAlign = Paint.Align.LEFT
         }
 
