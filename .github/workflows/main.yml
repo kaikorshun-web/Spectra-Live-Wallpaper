@@ -48,7 +48,7 @@ jobs:
           EOF
 
       - name: Build APK
-        run: gradle -p "$PROJECT_DIR" --init-script fix.gradle assembleDebug
+        run: gradle -p "$PROJECT_DIR" --init-script "$GITHUB_WORKSPACE/fix.gradle" assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
