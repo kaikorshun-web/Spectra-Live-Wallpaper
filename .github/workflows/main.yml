@@ -38,7 +38,10 @@ jobs:
         run: |
           mkdir -p "$PROJECT_DIR/app/src/main/res/drawable-nodpi"
           rm -f "$PROJECT_DIR/app/src/main/res/drawable-nodpi/spectra_off.png" "$PROJECT_DIR/app/src/main/res/drawable-nodpi/spectra_on.png"
-          PHOTO_ARCHIVE="Spectra-Live-Wallpaper-photos(1).zip"
+          PHOTO_ARCHIVE="Spectra-Live-Wallpaper-photos-new.zip"
+          if [ ! -f "$PHOTO_ARCHIVE" ]; then
+            PHOTO_ARCHIVE="Spectra-Live-Wallpaper-photos(1).zip"
+          fi
           if [ ! -f "$PHOTO_ARCHIVE" ]; then
             PHOTO_ARCHIVE="Spectra-Live-Wallpaper-photos.zip"
           fi
