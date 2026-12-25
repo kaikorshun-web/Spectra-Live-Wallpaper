@@ -38,7 +38,17 @@ jobs:
         run: |
           mkdir -p "$PROJECT_DIR/app/src/main/res/drawable-nodpi"
           rm -f "$PROJECT_DIR/app/src/main/res/drawable-nodpi/spectra_off.png" "$PROJECT_DIR/app/src/main/res/drawable-nodpi/spectra_on.png"
-          unzip -oq Spectra-Live-Wallpaper-photos.zip spectra_off.jpg spectra_on.jpg -d /tmp/spectra-photos
+          PHOTO_ARCHIVE="Spectra-Live-Wallpaper-photos(1).zip"
+          if [ ! -f "$PHOTO_ARCHIVE" ]; then
+            PHOTO_ARCHIVE="Spectra-Live-Wallpaper-photos.zip"
+          fi
+          echo "Using photo archive: $PHOTO_ARCHIVE"
+          unzip -Z1 "$PHOTO_ARCHIVE" | grep -Fx "spectra_off.jpg"
+          unzip -Z1 "$PHOTO_ARCHIVE" | grep -Fx "spectra_on.jpg"
+          mkdir -p /tmp/spectra-photos
+          unzip -oq "$PHOTO_ARCHIVE" spectra_off.jpg spectra_on.jpg -d /tmp/spectra-photos
+          test -s /tmp/spectra-photos/spectra_off.jpg
+          test -s /tmp/spectra-photos/spectra_on.jpg
           cp /tmp/spectra-photos/spectra_off.jpg "$PROJECT_DIR/app/src/main/res/drawable-nodpi/spectra_off.jpg"
           cp /tmp/spectra-photos/spectra_on.jpg "$PROJECT_DIR/app/src/main/res/drawable-nodpi/spectra_on.jpg"
       - name: Align Java and Kotlin JVM targets
