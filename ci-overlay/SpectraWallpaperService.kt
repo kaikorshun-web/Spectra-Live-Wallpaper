@@ -178,7 +178,9 @@ class SpectraWallpaperService : WallpaperService() {
             if (tintedColor != lampColor || tintedLeft == null || tintedRight == null) {
                 tintedLeft?.recycle()
                 tintedRight?.recycle()
-                fun makePatch(x1: Float, y1: Float, x2: Float, y2: Float): Bitmap {
+                val target = FloatArray(3)
+                Color.colorToHSV(lampColor, target)
+                fun makePatch(x1: Float, y1: Float, x2: Float, y2: Float, polygon: Array<PointF>): Bitmap {
                     val x = (source.width * x1).toInt().coerceIn(0, source.width - 1)
                     val y = (source.height * y1).toInt().coerceIn(0, source.height - 1)
                     val right = (source.width * x2).toInt().coerceIn(x + 1, source.width)
@@ -187,34 +189,65 @@ class SpectraWallpaperService : WallpaperService() {
                     val pixels = IntArray(patch.width * patch.height)
                     patch.getPixels(pixels, 0, patch.width, 0, 0, patch.width, patch.height)
                     val hsv = FloatArray(3)
-                    val target = FloatArray(3)
-                    Color.colorToHSV(lampColor, target)
-                    for (i in pixels.indices) {
-                        val color = pixels[i]
-                        Color.colorToHSV(color, hsv)
-                        // Strictly isolate the bright blue LED emitters, not blue body paint.
-                        if (hsv[1] > .52f && hsv[2] > .48f && hsv[0] in 185f..250f) {
-                            hsv[0] = target[0]
-                            hsv[1] = max(hsv[1], .88f).coerceAtMost(1f)
-                            hsv[2] = (hsv[2] * 1.12f).coerceAtMost(1f)
-                            pixels[i] = Color.HSVToColor(Color.alpha(color), hsv)
-                        } else {
-                            pixels[i] = Color.TRANSPARENT
+                    fun inside(px: Float, py: Float): Boolean {
+                        var hit = false
+                        var j = polygon.size - 1
+                        for (i in polygon.indices) {
+                            val xi = polygon[i].x * source.width - x
+                            val yi = polygon[i].y * source.height - y
+                            val xj = polygon[j].x * source.width - x
+                            val yj = polygon[j].y * source.height - y
+                            if ((yi > py) != (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi + 0.00001f) + xi) hit = !hit
+                            j = i
+                        }
+                        return hit
+                    }
+                    for (py in 0 until patch.height) {
+                        for (px in 0 until patch.width) {
+                            val i = py * patch.width + px
+                            val color = pixels[i]
+                            if (!inside(px.toFloat(), py.toFloat())) {
+                                pixels[i] = Color.TRANSPARENT
+                                continue
+                            }
+                            Color.colorToHSV(color, hsv)
+                            // Only the luminous blue LED strips inside the hand-drawn lamp contour.
+                            if (hsv[1] > .48f && hsv[2] > .42f && hsv[0] in 185f..250f) {
+                                hsv[0] = target[0]
+                                hsv[1] = max(hsv[1], .86f).coerceAtMost(1f)
+                                pixels[i] = Color.HSVToColor(Color.alpha(color), hsv)
+                            } else {
+                                pixels[i] = Color.TRANSPARENT
+                            }
                         }
                     }
                     patch.setPixels(pixels, 0, patch.width, 0, 0, patch.width, patch.height)
                     return patch
                 }
-                tintedLeft = makePatch(.075f, .526f, .315f, .568f)
-                tintedRight = makePatch(.685f, .526f, .925f, .568f)
+                val leftContour = arrayOf(
+                    PointF(.116f,.537f), PointF(.137f,.536f), PointF(.151f,.554f),
+                    PointF(.185f,.562f), PointF(.205f,.562f), PointF(.214f,.553f),
+                    PointF(.225f,.539f), PointF(.239f,.539f), PointF(.252f,.557f),
+                    PointF(.291f,.562f), PointF(.305f,.558f), PointF(.310f,.566f),
+                    PointF(.285f,.570f), PointF(.205f,.569f), PointF(.145f,.565f)
+                )
+                val rightContour = arrayOf(
+                    PointF(.690f,.558f), PointF(.705f,.562f), PointF(.748f,.557f),
+                    PointF(.761f,.539f), PointF(.775f,.539f), PointF(.786f,.553f),
+                    PointF(.795f,.562f), PointF(.815f,.562f), PointF(.849f,.554f),
+                    PointF(.863f,.536f), PointF(.884f,.537f), PointF(.855f,.565f),
+                    PointF(.795f,.569f), PointF(.715f,.570f)
+                )
+                tintedLeft = makePatch(.075f,.526f,.315f,.575f,leftContour)
+                tintedRight = makePatch(.685f,.526f,.925f,.575f,rightContour)
                 tintedColor = lampColor
             }
             val sx = dst.width() / source.width
             val sy = dst.height() / source.height
             val leftRect = RectF(dst.left + source.width * .075f * sx, dst.top + source.height * .526f * sy,
-                dst.left + source.width * .315f * sx, dst.top + source.height * .568f * sy)
+                dst.left + source.width * .315f * sx, dst.top + source.height * .575f * sy)
             val rightRect = RectF(dst.left + source.width * .685f * sx, dst.top + source.height * .526f * sy,
-                dst.left + source.width * .925f * sx, dst.top + source.height * .568f * sy)
+                dst.left + source.width * .925f * sx, dst.top + source.height * .575f * sy)
             tintedLeft?.let { c.drawBitmap(it, null, leftRect, imagePaint) }
             tintedRight?.let { c.drawBitmap(it, null, rightRect, imagePaint) }
         }
