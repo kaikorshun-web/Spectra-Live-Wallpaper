@@ -24,7 +24,8 @@ class SpectraWallpaperService : WallpaperService() {
         private val random = Random()
         private var lightsOn = true
         private var lampColor = Color.rgb(40, 130, 255)
-        private var tintedBitmap: Bitmap? = null
+        private var tintedLeft: Bitmap? = null
+        private var tintedRight: Bitmap? = null
         private var tintedColor: Int = Color.TRANSPARENT
         private var touchDownAt = 0L
         private var touchDownX = 0f
@@ -104,8 +105,10 @@ class SpectraWallpaperService : WallpaperService() {
                             val next = lampColors[random.nextInt(lampColors.size)]
                             lampColor = if (lampColors.size > 1 && next == lampColor)
                                 lampColors[(lampColors.indexOf(next) + 1) % lampColors.size] else next
-                            tintedBitmap?.recycle()
-                            tintedBitmap = null
+                            tintedLeft?.recycle()
+                            tintedRight?.recycle()
+                            tintedLeft = null
+                            tintedRight = null
                             tintedColor = Color.TRANSPARENT
                         }
                         drawFrame()
@@ -155,12 +158,13 @@ class SpectraWallpaperService : WallpaperService() {
                 canvas = surfaceHolder.lockCanvas()
                 if (canvas != null) {
                     val sourceBitmap = if (lightsOn) onBitmap else offBitmap
-                    val bitmap = if (lightsOn && sourceBitmap != null) getTintedHeadlights(sourceBitmap) else sourceBitmap
+                    val bitmap = sourceBitmap
                     if (bitmap != null) {
                         val scale = max(canvas.width.toFloat() / bitmap.width, canvas.height.toFloat() / bitmap.height)
                         val w = bitmap.width * scale
                         val h = bitmap.height * scale
                         canvas.drawBitmap(bitmap, null, RectF((canvas.width - w) / 2f, (canvas.height - h) / 2f, (canvas.width + w) / 2f, (canvas.height + h) / 2f), imagePaint)
+                        if (lightsOn) drawTintedHeadlights(canvas, bitmap, RectF((canvas.width - w) / 2f, (canvas.height - h) / 2f, (canvas.width + w) / 2f, (canvas.height + h) / 2f))
                     }
                     drawEffects(canvas)
                 }
@@ -170,47 +174,46 @@ class SpectraWallpaperService : WallpaperService() {
             }
         }
 
-        private fun getTintedHeadlights(source: Bitmap): Bitmap {
-            if (tintedBitmap != null && tintedColor == lampColor) return tintedBitmap!!
-            tintedBitmap?.recycle()
-            val out = source.copy(Bitmap.Config.ARGB_8888, true)
-            val pixels = IntArray(out.width * out.height)
-            out.getPixels(pixels, 0, out.width, 0, 0, out.width, out.height)
-            val hsv = FloatArray(3)
-            val target = FloatArray(3)
-            Color.colorToHSV(lampColor, target)
-            val left = arrayOf(floatArrayOf(.075f,.531f),floatArrayOf(.105f,.526f),floatArrayOf(.295f,.539f),floatArrayOf(.310f,.560f),floatArrayOf(.285f,.566f),floatArrayOf(.105f,.559f))
-            val right = arrayOf(floatArrayOf(.690f,.560f),floatArrayOf(.705f,.539f),floatArrayOf(.895f,.526f),floatArrayOf(.925f,.531f),floatArrayOf(.895f,.559f),floatArrayOf(.715f,.566f))
-            fun inside(x: Float, y: Float, p: Array<FloatArray>): Boolean {
-                var hit = false
-                var j = p.size - 1
-                for (i in p.indices) {
-                    val xi=p[i][0]; val yi=p[i][1]; val xj=p[j][0]; val yj=p[j][1]
-                    if ((yi>y)!=(yj>y) && x<(xj-xi)*(y-yi)/(yj-yi+0.000001f)+xi) hit=!hit
-                    j=i
-                }
-                return hit
-            }
-            for (py in 0 until out.height) {
-                val ny=py.toFloat()/out.height
-                for (px in 0 until out.width) {
-                    val nx=px.toFloat()/out.width
-                    if (!inside(nx,ny,left) && !inside(nx,ny,right)) continue
-                    val k=py*out.width+px
-                    val color=pixels[k]
-                    Color.colorToHSV(color,hsv)
-                    if (hsv[1]>.30f && hsv[2]>.16f && hsv[0] in 175f..255f) {
-                        hsv[0]=target[0]
-                        hsv[1]=max(hsv[1],.78f).coerceAtMost(1f)
-                        hsv[2]=(hsv[2]*1.08f).coerceAtMost(1f)
-                        pixels[k]=Color.HSVToColor(Color.alpha(color),hsv)
+        private fun drawTintedHeadlights(c: Canvas, source: Bitmap, dst: RectF) {
+            if (tintedColor != lampColor || tintedLeft == null || tintedRight == null) {
+                tintedLeft?.recycle()
+                tintedRight?.recycle()
+                fun makePatch(x1: Float, y1: Float, x2: Float, y2: Float): Bitmap {
+                    val x = (source.width * x1).toInt().coerceIn(0, source.width - 1)
+                    val y = (source.height * y1).toInt().coerceIn(0, source.height - 1)
+                    val right = (source.width * x2).toInt().coerceIn(x + 1, source.width)
+                    val bottom = (source.height * y2).toInt().coerceIn(y + 1, source.height)
+                    val patch = Bitmap.createBitmap(source, x, y, right - x, bottom - y).copy(Bitmap.Config.ARGB_8888, true)
+                    val pixels = IntArray(patch.width * patch.height)
+                    patch.getPixels(pixels, 0, patch.width, 0, 0, patch.width, patch.height)
+                    val hsv = FloatArray(3)
+                    val target = FloatArray(3)
+                    Color.colorToHSV(lampColor, target)
+                    for (i in pixels.indices) {
+                        val color = pixels[i]
+                        Color.colorToHSV(color, hsv)
+                        if (hsv[1] > .30f && hsv[2] > .16f && hsv[0] in 175f..255f) {
+                            hsv[0] = target[0]
+                            hsv[1] = max(hsv[1], .82f).coerceAtMost(1f)
+                            hsv[2] = (hsv[2] * 1.10f).coerceAtMost(1f)
+                            pixels[i] = Color.HSVToColor(Color.alpha(color), hsv)
+                        }
                     }
+                    patch.setPixels(pixels, 0, patch.width, 0, 0, patch.width, patch.height)
+                    return patch
                 }
+                tintedLeft = makePatch(.075f, .526f, .315f, .568f)
+                tintedRight = makePatch(.685f, .526f, .925f, .568f)
+                tintedColor = lampColor
             }
-            out.setPixels(pixels,0,out.width,0,0,out.width,out.height)
-            tintedBitmap=out
-            tintedColor=lampColor
-            return out
+            val sx = dst.width() / source.width
+            val sy = dst.height() / source.height
+            val leftRect = RectF(dst.left + source.width * .075f * sx, dst.top + source.height * .526f * sy,
+                dst.left + source.width * .315f * sx, dst.top + source.height * .568f * sy)
+            val rightRect = RectF(dst.left + source.width * .685f * sx, dst.top + source.height * .526f * sy,
+                dst.left + source.width * .925f * sx, dst.top + source.height * .568f * sy)
+            tintedLeft?.let { c.drawBitmap(it, null, leftRect, imagePaint) }
+            tintedRight?.let { c.drawBitmap(it, null, rightRect, imagePaint) }
         }
 
         private fun drawPlate(c: Canvas) {
@@ -462,8 +465,10 @@ class SpectraWallpaperService : WallpaperService() {
             handler.removeCallbacks(animator)
             offBitmap?.recycle()
             onBitmap?.recycle()
-            tintedBitmap?.recycle()
-            tintedBitmap = null
+            tintedLeft?.recycle()
+            tintedRight?.recycle()
+            tintedLeft = null
+            tintedRight = null
             offBitmap = null
             onBitmap = null
             super.onDestroy()
