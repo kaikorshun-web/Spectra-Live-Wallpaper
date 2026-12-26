@@ -32,7 +32,10 @@ class SpectraWallpaperService : WallpaperService() {
         private var touchDownAt = 0L
         private var touchDownX = 0f
         private var touchDownY = 0f
+        private var pendingSingleTap: Runnable? = null
+        private var lastTapAt = 0L
         private val lampColors = intArrayOf(
+            Color.rgb(40, 130, 255),  // standard blue
             Color.rgb(255, 35, 35),   // red
             Color.rgb(255, 205, 20),  // yellow
             Color.rgb(35, 235, 75)    // green
@@ -96,18 +99,34 @@ class SpectraWallpaperService : WallpaperService() {
                     touchDownY = event.y
                 }
                 MotionEvent.ACTION_UP -> {
-                    val duration = System.currentTimeMillis() - touchDownAt
-                    if (duration >= 550L) {
+                    val now = System.currentTimeMillis()
+                    val duration = now - touchDownAt
+                    val isDoubleTap = lastTapAt > 0L && now - lastTapAt <= 300L
+                    if (duration < 550L && isDoubleTap) {
+                        pendingSingleTap?.let { handler.removeCallbacks(it) }
+                        pendingSingleTap = null
+                        lastTapAt = 0L
                         lightsOn = !lightsOn
-                    } else {
-                        val current = lampColors.indexOf(lampColor)
-                        lampColor = lampColors[(current + 1) % lampColors.size]
                         headlightsNeedRecolor = true
+                    } else if (duration < 550L) {
+                        lastTapAt = now
+                        val action = Runnable {
+                            val current = lampColors.indexOf(lampColor).coerceAtLeast(0)
+                            lampColor = lampColors[(current + 1) % lampColors.size]
+                            headlightsNeedRecolor = true
+                            pendingSingleTap = null
+                            drawFrame()
+                        }
+                        pendingSingleTap?.let { handler.removeCallbacks(it) }
+                        pendingSingleTap = action
+                        handler.postDelayed(action, 300L)
                     }
                     touchDownAt = 0L
                     drawFrame()
                 }
-                MotionEvent.ACTION_CANCEL -> touchDownAt = 0L
+                MotionEvent.ACTION_CANCEL -> {
+                    touchDownAt = 0L
+                }
             }
             super.onTouchEvent(event)
         }
