@@ -89,13 +89,6 @@ class SpectraWallpaperService : WallpaperService() {
         }
 
         override fun onTouchEvent(event: MotionEvent) {
-            val w = surfaceHolder.surfaceFrame.width().toFloat().coerceAtLeast(1f)
-            val h = surfaceHolder.surfaceFrame.height().toFloat().coerceAtLeast(1f)
-            fun isLamp(x: Float, y: Float): Boolean {
-                val left = x in (w * .075f)..(w * .235f) && y in (h * .505f)..(h * .615f)
-                val right = x in (w * .765f)..(w * .925f) && y in (h * .505f)..(h * .615f)
-                return left || right
-            }
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     touchDownAt = System.currentTimeMillis()
@@ -103,18 +96,17 @@ class SpectraWallpaperService : WallpaperService() {
                     touchDownY = event.y
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (isLamp(touchDownX, touchDownY) && isLamp(event.x, event.y)) {
-                        if (System.currentTimeMillis() - touchDownAt >= 550L) {
-                            lightsOn = false
-                        } else {
-                            lightsOn = true
-                            val next = lampColors[random.nextInt(lampColors.size)]
-                            lampColor = if (lampColors.size > 1 && next == lampColor)
-                                lampColors[(lampColors.indexOf(next) + 1) % lampColors.size] else next
-                            recolorHeadlightsInPlace()
-                        }
-                        drawFrame()
+                    val duration = System.currentTimeMillis() - touchDownAt
+                    if (duration >= 550L) {
+                        lightsOn = !lightsOn
+                    } else {
+                        val current = lampColors.indexOf(lampColor).coerceAtLeast(0)
+                        lampColor = lampColors[(current + 1 + random.nextInt(lampColors.size - 1)) % lampColors.size]
+                        // Do not edit the source bitmap during touch handling.
+                        // This keeps taps responsive and avoids bitmap mutation crashes.
                     }
+                    touchDownAt = 0L
+                    drawFrame()
                 }
                 MotionEvent.ACTION_CANCEL -> touchDownAt = 0L
             }
