@@ -24,9 +24,10 @@ class SpectraWallpaperService : WallpaperService() {
         private val random = Random()
         private var lightsOn = true
         private var lampColor = Color.rgb(40, 130, 255)
-        private var tintedLeft: Bitmap? = null
-        private var tintedRight: Bitmap? = null
-        private var tintedColor: Int = Color.TRANSPARENT
+        private var originalLeftPixels: IntArray? = null
+        private var originalRightPixels: IntArray? = null
+        private var lampPatchWidth = 0
+        private var lampPatchHeight = 0
         private var touchDownAt = 0L
         private var touchDownX = 0f
         private var touchDownY = 0f
@@ -61,6 +62,7 @@ class SpectraWallpaperService : WallpaperService() {
             setTouchEventsEnabled(true)
             offBitmap = BitmapFactory.decodeResource(resources, R.drawable.spectra_off)
             onBitmap = BitmapFactory.decodeResource(resources, R.drawable.spectra_on)
+            captureOriginalHeadlightPixels()
             repeat(90) { rain.add(Particle(random.nextFloat(), random.nextFloat(), .012f + random.nextFloat() * .014f, 2f)) }
             repeat(75) { snow.add(Particle(random.nextFloat(), random.nextFloat(), .0015f + random.nextFloat() * .004f, 2f + random.nextFloat() * 3f)) }
             repeat(12) { fog.add(Particle(random.nextFloat(), random.nextFloat(), .0005f, .12f + random.nextFloat() * .18f)) }
@@ -105,11 +107,7 @@ class SpectraWallpaperService : WallpaperService() {
                             val next = lampColors[random.nextInt(lampColors.size)]
                             lampColor = if (lampColors.size > 1 && next == lampColor)
                                 lampColors[(lampColors.indexOf(next) + 1) % lampColors.size] else next
-                            tintedLeft?.recycle()
-                            tintedRight?.recycle()
-                            tintedLeft = null
-                            tintedRight = null
-                            tintedColor = Color.TRANSPARENT
+                            recolorHeadlightsInPlace()
                         }
                         drawFrame()
                     }
@@ -164,7 +162,6 @@ class SpectraWallpaperService : WallpaperService() {
                         val w = bitmap.width * scale
                         val h = bitmap.height * scale
                         canvas.drawBitmap(bitmap, null, RectF((canvas.width - w) / 2f, (canvas.height - h) / 2f, (canvas.width + w) / 2f, (canvas.height + h) / 2f), imagePaint)
-                        if (lightsOn) drawTintedHeadlights(canvas, bitmap, RectF((canvas.width - w) / 2f, (canvas.height - h) / 2f, (canvas.width + w) / 2f, (canvas.height + h) / 2f))
                     }
                     drawEffects(canvas)
                 }
@@ -174,82 +171,77 @@ class SpectraWallpaperService : WallpaperService() {
             }
         }
 
-        private fun drawTintedHeadlights(c: Canvas, source: Bitmap, dst: RectF) {
-            if (tintedColor != lampColor || tintedLeft == null || tintedRight == null) {
-                tintedLeft?.recycle()
-                tintedRight?.recycle()
-                val target = FloatArray(3)
-                Color.colorToHSV(lampColor, target)
-                fun makePatch(x1: Float, y1: Float, x2: Float, y2: Float, polygon: Array<PointF>): Bitmap {
-                    val x = (source.width * x1).toInt().coerceIn(0, source.width - 1)
-                    val y = (source.height * y1).toInt().coerceIn(0, source.height - 1)
-                    val right = (source.width * x2).toInt().coerceIn(x + 1, source.width)
-                    val bottom = (source.height * y2).toInt().coerceIn(y + 1, source.height)
-                    val patch = Bitmap.createBitmap(source, x, y, right - x, bottom - y).copy(Bitmap.Config.ARGB_8888, true)
-                    val pixels = IntArray(patch.width * patch.height)
-                    patch.getPixels(pixels, 0, patch.width, 0, 0, patch.width, patch.height)
-                    val hsv = FloatArray(3)
-                    fun inside(px: Float, py: Float): Boolean {
-                        var hit = false
-                        var j = polygon.size - 1
-                        for (i in polygon.indices) {
-                            val xi = polygon[i].x * source.width - x
-                            val yi = polygon[i].y * source.height - y
-                            val xj = polygon[j].x * source.width - x
-                            val yj = polygon[j].y * source.height - y
-                            if ((yi > py) != (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi + 0.00001f) + xi) hit = !hit
-                            j = i
-                        }
-                        return hit
-                    }
-                    for (py in 0 until patch.height) {
-                        for (px in 0 until patch.width) {
-                            val i = py * patch.width + px
-                            val color = pixels[i]
-                            if (!inside(px.toFloat(), py.toFloat())) {
-                                pixels[i] = Color.TRANSPARENT
-                                continue
-                            }
-                            Color.colorToHSV(color, hsv)
-                            // Only the luminous blue LED strips inside the hand-drawn lamp contour.
-                            if (hsv[1] > .48f && hsv[2] > .42f && hsv[0] in 185f..250f) {
-                                hsv[0] = target[0]
-                                hsv[1] = max(hsv[1], .86f).coerceAtMost(1f)
-                                pixels[i] = Color.HSVToColor(Color.alpha(color), hsv)
-                            } else {
-                                pixels[i] = Color.TRANSPARENT
-                            }
-                        }
-                    }
-                    patch.setPixels(pixels, 0, patch.width, 0, 0, patch.width, patch.height)
-                    return patch
+        // Save only the two small headlamp regions. Recolor the original bitmap in-place,
+        // so no overlay bitmap, alpha rectangle, or full-size bitmap copy is ever drawn.
+        private fun captureOriginalHeadlightPixels() {
+            val bitmap = onBitmap ?: return
+            val left = Rect((bitmap.width * .075f).toInt(), (bitmap.height * .515f).toInt(),
+                (bitmap.width * .315f).toInt(), (bitmap.height * .570f).toInt())
+            val right = Rect((bitmap.width * .685f).toInt(), (bitmap.height * .515f).toInt(),
+                (bitmap.width * .925f).toInt(), (bitmap.height * .570f).toInt())
+            lampPatchWidth = left.width()
+            lampPatchHeight = left.height()
+            originalLeftPixels = IntArray(left.width() * left.height())
+            originalRightPixels = IntArray(right.width() * right.height())
+            bitmap.getPixels(originalLeftPixels!!, 0, left.width(), left.left, left.top, left.width(), left.height())
+            bitmap.getPixels(originalRightPixels!!, 0, right.width(), right.left, right.top, right.width(), right.height())
+        }
+
+        private fun recolorHeadlightsInPlace() {
+            val bitmap = onBitmap ?: return
+            val leftOriginal = originalLeftPixels ?: return
+            val rightOriginal = originalRightPixels ?: return
+            val left = Rect((bitmap.width * .075f).toInt(), (bitmap.height * .515f).toInt(),
+                (bitmap.width * .315f).toInt(), (bitmap.height * .570f).toInt())
+            val right = Rect((bitmap.width * .685f).toInt(), (bitmap.height * .515f).toInt(),
+                (bitmap.width * .925f).toInt(), (bitmap.height * .570f).toInt())
+            bitmap.setPixels(leftOriginal, 0, left.width(), left.left, left.top, left.width(), left.height())
+            bitmap.setPixels(rightOriginal, 0, right.width(), right.left, right.top, right.width(), right.height())
+            val target = FloatArray(3)
+            Color.colorToHSV(lampColor, target)
+            val hsv = FloatArray(3)
+            val leftContour = arrayOf(
+                PointF(.085f,.528f), PointF(.104f,.527f), PointF(.277f,.540f),
+                PointF(.303f,.552f), PointF(.289f,.558f), PointF(.120f,.555f), PointF(.093f,.548f)
+            )
+            val rightContour = arrayOf(
+                PointF(.697f,.552f), PointF(.723f,.540f), PointF(.896f,.527f),
+                PointF(.915f,.528f), PointF(.907f,.548f), PointF(.880f,.555f), PointF(.711f,.558f)
+            )
+            fun inside(px: Int, py: Int, polygon: Array<PointF>): Boolean {
+                val nx = px.toFloat() / bitmap.width
+                val ny = py.toFloat() / bitmap.height
+                var hit = false
+                var j = polygon.size - 1
+                for (i in polygon.indices) {
+                    val xi = polygon[i].x; val yi = polygon[i].y
+                    val xj = polygon[j].x; val yj = polygon[j].y
+                    if ((yi > ny) != (yj > ny) && nx < (xj - xi) * (ny - yi) / (yj - yi + 0.000001f) + xi) hit = !hit
+                    j = i
                 }
-                val leftContour = arrayOf(
-                    PointF(.116f,.537f), PointF(.137f,.536f), PointF(.151f,.554f),
-                    PointF(.185f,.562f), PointF(.205f,.562f), PointF(.214f,.553f),
-                    PointF(.225f,.539f), PointF(.239f,.539f), PointF(.252f,.557f),
-                    PointF(.291f,.562f), PointF(.305f,.558f), PointF(.310f,.566f),
-                    PointF(.285f,.570f), PointF(.205f,.569f), PointF(.145f,.565f)
-                )
-                val rightContour = arrayOf(
-                    PointF(.690f,.558f), PointF(.705f,.562f), PointF(.748f,.557f),
-                    PointF(.761f,.539f), PointF(.775f,.539f), PointF(.786f,.553f),
-                    PointF(.795f,.562f), PointF(.815f,.562f), PointF(.849f,.554f),
-                    PointF(.863f,.536f), PointF(.884f,.537f), PointF(.855f,.565f),
-                    PointF(.795f,.569f), PointF(.715f,.570f)
-                )
-                tintedLeft = makePatch(.075f,.526f,.315f,.575f,leftContour)
-                tintedRight = makePatch(.685f,.526f,.925f,.575f,rightContour)
-                tintedColor = lampColor
+                return hit
             }
-            val sx = dst.width() / source.width
-            val sy = dst.height() / source.height
-            val leftRect = RectF(dst.left + source.width * .075f * sx, dst.top + source.height * .526f * sy,
-                dst.left + source.width * .315f * sx, dst.top + source.height * .575f * sy)
-            val rightRect = RectF(dst.left + source.width * .685f * sx, dst.top + source.height * .526f * sy,
-                dst.left + source.width * .925f * sx, dst.top + source.height * .575f * sy)
-            tintedLeft?.let { c.drawBitmap(it, null, leftRect, imagePaint) }
-            tintedRight?.let { c.drawBitmap(it, null, rightRect, imagePaint) }
+            fun process(rect: Rect, original: IntArray, polygon: Array<PointF>) {
+                val changed = original.copyOf()
+                for (py in 0 until rect.height()) {
+                    for (px in 0 until rect.width()) {
+                        val index = py * rect.width() + px
+                        val gx = rect.left + px
+                        val gy = rect.top + py
+                        if (!inside(gx, gy, polygon)) continue
+                        val color = original[index]
+                        Color.colorToHSV(color, hsv)
+                        if (hsv[1] > .29f && hsv[2] > .68f && hsv[0] in 175f..250f) {
+                            hsv[0] = target[0]
+                            hsv[1] = max(hsv[1], .62f).coerceAtMost(1f)
+                            changed[index] = Color.HSVToColor(Color.alpha(color), hsv)
+                        }
+                    }
+                }
+                bitmap.setPixels(changed, 0, rect.width(), rect.left, rect.top, rect.width(), rect.height())
+            }
+            process(left, leftOriginal, leftContour)
+            process(right, rightOriginal, rightContour)
         }
 
         private fun drawPlate(c: Canvas) {
@@ -501,10 +493,8 @@ class SpectraWallpaperService : WallpaperService() {
             handler.removeCallbacks(animator)
             offBitmap?.recycle()
             onBitmap?.recycle()
-            tintedLeft?.recycle()
-            tintedRight?.recycle()
-            tintedLeft = null
-            tintedRight = null
+            originalLeftPixels = null
+            originalRightPixels = null
             offBitmap = null
             onBitmap = null
             super.onDestroy()
