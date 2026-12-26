@@ -193,10 +193,13 @@ class SpectraWallpaperService : WallpaperService() {
                         val color = pixels[i]
                         Color.colorToHSV(color, hsv)
                         if (hsv[1] > .30f && hsv[2] > .16f && hsv[0] in 175f..255f) {
+                            // Keep and recolor only blue LED pixels; everything around them is transparent.
                             hsv[0] = target[0]
                             hsv[1] = max(hsv[1], .82f).coerceAtMost(1f)
                             hsv[2] = (hsv[2] * 1.10f).coerceAtMost(1f)
                             pixels[i] = Color.HSVToColor(Color.alpha(color), hsv)
+                        } else {
+                            pixels[i] = Color.TRANSPARENT
                         }
                     }
                     patch.setPixels(pixels, 0, patch.width, 0, 0, patch.width, patch.height)
