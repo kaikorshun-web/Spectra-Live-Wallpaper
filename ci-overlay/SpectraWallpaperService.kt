@@ -61,7 +61,11 @@ class SpectraWallpaperService : WallpaperService() {
         init {
             setTouchEventsEnabled(true)
             offBitmap = BitmapFactory.decodeResource(resources, R.drawable.spectra_off)
-            onBitmap = BitmapFactory.decodeResource(resources, R.drawable.spectra_on)
+            val mutableOptions = BitmapFactory.Options().apply {
+                inMutable = true
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            onBitmap = BitmapFactory.decodeResource(resources, R.drawable.spectra_on, mutableOptions)
             captureOriginalHeadlightPixels()
             repeat(90) { rain.add(Particle(random.nextFloat(), random.nextFloat(), .012f + random.nextFloat() * .014f, 2f)) }
             repeat(75) { snow.add(Particle(random.nextFloat(), random.nextFloat(), .0015f + random.nextFloat() * .004f, 2f + random.nextFloat() * 3f)) }
