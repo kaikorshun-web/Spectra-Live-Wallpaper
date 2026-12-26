@@ -234,16 +234,37 @@ class SpectraWallpaperService : WallpaperService() {
             val snowing = weatherCode in 71..77 || weatherCode == 85 || weatherCode == 86
             val foggy = weatherCode == 45 || weatherCode == 48
 
-            // Headlamp spill: restrained blue scatter, strongest close to the lamps.
+            // Vivid RGB-style headlamps: saturated core, strong colored halo and visible spill.
             if (lightsOn) {
-                val pulse = .82f + .10f * kotlin.math.sin(now * .035f)
+                val pulse = .94f + .06f * kotlin.math.sin(now * .045f)
                 val lampY = h * .558f
+                val cr = Color.red(lampColor)
+                val cg = Color.green(lampColor)
+                val cb = Color.blue(lampColor)
                 for (x in floatArrayOf(w * .145f, w * .855f)) {
-                    paint.shader = RadialGradient(x, lampY, w * .20f,
-                        intArrayOf(Color.argb((48 * pulse).toInt(), Color.red(lampColor), Color.green(lampColor), Color.blue(lampColor)),
-                            Color.argb((22 * pulse).toInt(), Color.red(lampColor), Color.green(lampColor), Color.blue(lampColor)), Color.TRANSPARENT),
-                        floatArrayOf(0f, .42f, 1f), Shader.TileMode.CLAMP)
-                    c.drawRect(x - w * .20f, lampY - h * .12f, x + w * .20f, lampY + h * .22f, paint)
+                    // Broad saturated halo around each headlamp.
+                    paint.shader = RadialGradient(x, lampY, w * .205f,
+                        intArrayOf(Color.argb((178 * pulse).toInt(), cr, cg, cb),
+                            Color.argb((112 * pulse).toInt(), cr, cg, cb),
+                            Color.argb((42 * pulse).toInt(), cr, cg, cb), Color.TRANSPARENT),
+                        floatArrayOf(0f, .22f, .58f, 1f), Shader.TileMode.CLAMP)
+                    c.drawRect(x - w * .205f, lampY - h * .15f, x + w * .205f, lampY + h * .24f, paint)
+                    paint.shader = null
+
+                    // Bright, compact lamp core makes the selected color unmistakable.
+                    paint.shader = RadialGradient(x, lampY, w * .043f,
+                        intArrayOf(Color.WHITE, Color.argb(245, cr, cg, cb),
+                            Color.argb(0, cr, cg, cb)),
+                        floatArrayOf(0f, .34f, 1f), Shader.TileMode.CLAMP)
+                    c.drawCircle(x, lampY, w * .043f, paint)
+                    paint.shader = null
+
+                    // Short colored beam cast forward from the lamp.
+                    paint.shader = LinearGradient(x, lampY - h * .025f, x, lampY + h * .18f,
+                        intArrayOf(Color.argb((105 * pulse).toInt(), cr, cg, cb),
+                            Color.argb((48 * pulse).toInt(), cr, cg, cb), Color.TRANSPARENT),
+                        floatArrayOf(0f, .35f, 1f), Shader.TileMode.CLAMP)
+                    c.drawOval(RectF(x - w * .115f, lampY, x + w * .115f, lampY + h * .18f), paint)
                     paint.shader = null
                 }
             }
@@ -285,8 +306,8 @@ class SpectraWallpaperService : WallpaperService() {
                     // Broad, soft light pool fading into the road.
                     paint.shader = LinearGradient(0f, roadTop, 0f, roadBottom,
                         intArrayOf(Color.argb(0, 30, 115, 255),
-                            Color.argb(25, Color.red(lampColor), Color.green(lampColor), Color.blue(lampColor)),
-                            Color.argb(10, Color.red(lampColor), Color.green(lampColor), Color.blue(lampColor)),
+                            Color.argb(78, Color.red(lampColor), Color.green(lampColor), Color.blue(lampColor)),
+                            Color.argb(36, Color.red(lampColor), Color.green(lampColor), Color.blue(lampColor)),
                             Color.TRANSPARENT),
                         floatArrayOf(0f, .18f, .62f, 1f), Shader.TileMode.CLAMP)
                     c.drawOval(RectF(lampX - spread, roadTop, lampX + spread, roadBottom), paint)
@@ -301,7 +322,7 @@ class SpectraWallpaperService : WallpaperService() {
                         val x = lampX + drift * spread * .43f
                         val halfWidth = (w * (.008f + (j % 4) * .003f)) * taper
                         val height = h * (.0012f + phase * .0032f)
-                        val alpha = ((13f + shimmer * 28f) * taper).toInt()
+                        val alpha = ((42f + shimmer * 58f) * taper).toInt()
                         paint.shader = LinearGradient(x - halfWidth, y, x + halfWidth, y,
                             intArrayOf(Color.TRANSPARENT,
                                 Color.argb(alpha, Color.red(lampColor), Color.green(lampColor), Color.blue(lampColor)),
