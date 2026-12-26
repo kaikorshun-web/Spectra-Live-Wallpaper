@@ -23,6 +23,16 @@ class SpectraWallpaperService : WallpaperService() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val random = Random()
         private var lightsOn = true
+        private var lampColor = Color.rgb(40, 130, 255)
+        private var touchDownAt = 0L
+        private var touchDownX = 0f
+        private var touchDownY = 0f
+        private val lampColors = intArrayOf(
+            Color.rgb(35, 125, 255), Color.rgb(255, 48, 55),
+            Color.rgb(40, 235, 105), Color.rgb(170, 65, 255),
+            Color.rgb(20, 220, 215), Color.rgb(255, 210, 35),
+            Color.rgb(255, 70, 190), Color.rgb(255, 255, 255)
+        )
         private var visible = false
         private var offBitmap: Bitmap? = null
         private var onBitmap: Bitmap? = null
@@ -70,9 +80,33 @@ class SpectraWallpaperService : WallpaperService() {
         }
 
         override fun onTouchEvent(event: MotionEvent) {
-            if (event.action == MotionEvent.ACTION_UP) {
-                lightsOn = !lightsOn
-                drawFrame()
+            val w = surfaceHolder.surfaceFrame.width().toFloat().coerceAtLeast(1f)
+            val h = surfaceHolder.surfaceFrame.height().toFloat().coerceAtLeast(1f)
+            fun isLamp(x: Float, y: Float): Boolean {
+                val left = x in (w * .075f)..(w * .235f) && y in (h * .505f)..(h * .615f)
+                val right = x in (w * .765f)..(w * .925f) && y in (h * .505f)..(h * .615f)
+                return left || right
+            }
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    touchDownAt = System.currentTimeMillis()
+                    touchDownX = event.x
+                    touchDownY = event.y
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (isLamp(touchDownX, touchDownY) && isLamp(event.x, event.y)) {
+                        if (System.currentTimeMillis() - touchDownAt >= 550L) {
+                            lightsOn = false
+                        } else {
+                            lightsOn = true
+                            val next = lampColors[random.nextInt(lampColors.size)]
+                            lampColor = if (lampColors.size > 1 && next == lampColor)
+                                lampColors[(lampColors.indexOf(next) + 1) % lampColors.size] else next
+                        }
+                        drawFrame()
+                    }
+                }
+                MotionEvent.ACTION_CANCEL -> touchDownAt = 0L
             }
             super.onTouchEvent(event)
         }
@@ -206,8 +240,8 @@ class SpectraWallpaperService : WallpaperService() {
                 val lampY = h * .558f
                 for (x in floatArrayOf(w * .145f, w * .855f)) {
                     paint.shader = RadialGradient(x, lampY, w * .20f,
-                        intArrayOf(Color.argb((22 * pulse).toInt(), 35, 125, 255),
-                            Color.argb((11 * pulse).toInt(), 25, 100, 230), Color.TRANSPARENT),
+                        intArrayOf(Color.argb((48 * pulse).toInt(), Color.red(lampColor), Color.green(lampColor), Color.blue(lampColor)),
+                            Color.argb((22 * pulse).toInt(), Color.red(lampColor), Color.green(lampColor), Color.blue(lampColor)), Color.TRANSPARENT),
                         floatArrayOf(0f, .42f, 1f), Shader.TileMode.CLAMP)
                     c.drawRect(x - w * .20f, lampY - h * .12f, x + w * .20f, lampY + h * .22f, paint)
                     paint.shader = null
@@ -251,8 +285,8 @@ class SpectraWallpaperService : WallpaperService() {
                     // Broad, soft light pool fading into the road.
                     paint.shader = LinearGradient(0f, roadTop, 0f, roadBottom,
                         intArrayOf(Color.argb(0, 30, 115, 255),
-                            Color.argb(17, 25, 105, 255),
-                            Color.argb(7, 20, 75, 210),
+                            Color.argb(25, Color.red(lampColor), Color.green(lampColor), Color.blue(lampColor)),
+                            Color.argb(10, Color.red(lampColor), Color.green(lampColor), Color.blue(lampColor)),
                             Color.TRANSPARENT),
                         floatArrayOf(0f, .18f, .62f, 1f), Shader.TileMode.CLAMP)
                     c.drawOval(RectF(lampX - spread, roadTop, lampX + spread, roadBottom), paint)
@@ -270,8 +304,8 @@ class SpectraWallpaperService : WallpaperService() {
                         val alpha = ((13f + shimmer * 28f) * taper).toInt()
                         paint.shader = LinearGradient(x - halfWidth, y, x + halfWidth, y,
                             intArrayOf(Color.TRANSPARENT,
-                                Color.argb(alpha, 24, 93, 235),
-                                Color.argb((alpha * .72f).toInt(), 105, 180, 255),
+                                Color.argb(alpha, Color.red(lampColor), Color.green(lampColor), Color.blue(lampColor)),
+                                Color.argb((alpha * .72f).toInt(), (Color.red(lampColor) * .72f + 255 * .28f).toInt(), (Color.green(lampColor) * .72f + 255 * .28f).toInt(), (Color.blue(lampColor) * .72f + 255 * .28f).toInt()),
                                 Color.TRANSPARENT),
                             floatArrayOf(0f, .36f, .57f, 1f), Shader.TileMode.CLAMP)
                         c.drawRoundRect(RectF(x - halfWidth, y, x + halfWidth, y + height),
@@ -285,7 +319,7 @@ class SpectraWallpaperService : WallpaperService() {
                         val x = lampX + (randomValue(j * 31 + side * 97) - .5f) * spread * 2f
                         val y = roadTop + phase * (roadBottom - roadTop)
                         val twinkle = .35f + .65f * kotlin.math.abs(kotlin.math.sin(now * .021f + j * 2.3f))
-                        paint.color = Color.argb((8f + twinkle * 32f).toInt(), 155, 198, 255)
+                        paint.color = Color.argb((8f + twinkle * 32f).toInt(), Color.red(lampColor), Color.green(lampColor), Color.blue(lampColor))
                         c.drawOval(RectF(x, y, x + .8f + phase * 1.8f, y + .5f + phase),
                             paint)
                     }
