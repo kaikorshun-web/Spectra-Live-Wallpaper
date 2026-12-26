@@ -24,6 +24,8 @@ class SpectraWallpaperService : WallpaperService() {
         private val random = Random()
         private var lightsOn = true
         private var lampColor = Color.rgb(40, 130, 255)
+        private var tintedBitmap: Bitmap? = null
+        private var tintedColor: Int = Color.TRANSPARENT
         private var touchDownAt = 0L
         private var touchDownX = 0f
         private var touchDownY = 0f
@@ -102,6 +104,9 @@ class SpectraWallpaperService : WallpaperService() {
                             val next = lampColors[random.nextInt(lampColors.size)]
                             lampColor = if (lampColors.size > 1 && next == lampColor)
                                 lampColors[(lampColors.indexOf(next) + 1) % lampColors.size] else next
+                            tintedBitmap?.recycle()
+                            tintedBitmap = null
+                            tintedColor = Color.TRANSPARENT
                         }
                         drawFrame()
                     }
@@ -149,7 +154,8 @@ class SpectraWallpaperService : WallpaperService() {
             try {
                 canvas = surfaceHolder.lockCanvas()
                 if (canvas != null) {
-                    val bitmap = if (lightsOn) onBitmap else offBitmap
+                    val sourceBitmap = if (lightsOn) onBitmap else offBitmap
+                    val bitmap = if (lightsOn && sourceBitmap != null) getTintedHeadlights(sourceBitmap) else sourceBitmap
                     if (bitmap != null) {
                         val scale = max(canvas.width.toFloat() / bitmap.width, canvas.height.toFloat() / bitmap.height)
                         val w = bitmap.width * scale
@@ -162,6 +168,49 @@ class SpectraWallpaperService : WallpaperService() {
             } finally {
                 if (canvas != null) surfaceHolder.unlockCanvasAndPost(canvas)
             }
+        }
+
+        private fun getTintedHeadlights(source: Bitmap): Bitmap {
+            if (tintedBitmap != null && tintedColor == lampColor) return tintedBitmap!!
+            tintedBitmap?.recycle()
+            val out = source.copy(Bitmap.Config.ARGB_8888, true)
+            val pixels = IntArray(out.width * out.height)
+            out.getPixels(pixels, 0, out.width, 0, 0, out.width, out.height)
+            val hsv = FloatArray(3)
+            val target = FloatArray(3)
+            Color.colorToHSV(lampColor, target)
+            val left = arrayOf(floatArrayOf(.075f,.531f),floatArrayOf(.105f,.526f),floatArrayOf(.295f,.539f),floatArrayOf(.310f,.560f),floatArrayOf(.285f,.566f),floatArrayOf(.105f,.559f))
+            val right = arrayOf(floatArrayOf(.690f,.560f),floatArrayOf(.705f,.539f),floatArrayOf(.895f,.526f),floatArrayOf(.925f,.531f),floatArrayOf(.895f,.559f),floatArrayOf(.715f,.566f))
+            fun inside(x: Float, y: Float, p: Array<FloatArray>): Boolean {
+                var hit = false
+                var j = p.size - 1
+                for (i in p.indices) {
+                    val xi=p[i][0]; val yi=p[i][1]; val xj=p[j][0]; val yj=p[j][1]
+                    if ((yi>y)!=(yj>y) && x<(xj-xi)*(y-yi)/(yj-yi+0.000001f)+xi) hit=!hit
+                    j=i
+                }
+                return hit
+            }
+            for (py in 0 until out.height) {
+                val ny=py.toFloat()/out.height
+                for (px in 0 until out.width) {
+                    val nx=px.toFloat()/out.width
+                    if (!inside(nx,ny,left) && !inside(nx,ny,right)) continue
+                    val k=py*out.width+px
+                    val color=pixels[k]
+                    Color.colorToHSV(color,hsv)
+                    if (hsv[1]>.30f && hsv[2]>.16f && hsv[0] in 175f..255f) {
+                        hsv[0]=target[0]
+                        hsv[1]=max(hsv[1],.78f).coerceAtMost(1f)
+                        hsv[2]=(hsv[2]*1.08f).coerceAtMost(1f)
+                        pixels[k]=Color.HSVToColor(Color.alpha(color),hsv)
+                    }
+                }
+            }
+            out.setPixels(pixels,0,out.width,0,0,out.width,out.height)
+            tintedBitmap=out
+            tintedColor=lampColor
+            return out
         }
 
         private fun drawPlate(c: Canvas) {
@@ -234,40 +283,7 @@ class SpectraWallpaperService : WallpaperService() {
             val snowing = weatherCode in 71..77 || weatherCode == 85 || weatherCode == 86
             val foggy = weatherCode == 45 || weatherCode == 48
 
-            // Vivid RGB-style headlamps: saturated core, strong colored halo and visible spill.
-            if (lightsOn) {
-                val pulse = .94f + .06f * kotlin.math.sin(now * .045f)
-                val lampY = h * .558f
-                val cr = Color.red(lampColor)
-                val cg = Color.green(lampColor)
-                val cb = Color.blue(lampColor)
-                for (x in floatArrayOf(w * .145f, w * .855f)) {
-                    // Broad saturated halo around each headlamp.
-                    paint.shader = RadialGradient(x, lampY, w * .205f,
-                        intArrayOf(Color.argb((178 * pulse).toInt(), cr, cg, cb),
-                            Color.argb((112 * pulse).toInt(), cr, cg, cb),
-                            Color.argb((42 * pulse).toInt(), cr, cg, cb), Color.TRANSPARENT),
-                        floatArrayOf(0f, .22f, .58f, 1f), Shader.TileMode.CLAMP)
-                    c.drawRect(x - w * .205f, lampY - h * .15f, x + w * .205f, lampY + h * .24f, paint)
-                    paint.shader = null
-
-                    // Bright, compact lamp core makes the selected color unmistakable.
-                    paint.shader = RadialGradient(x, lampY, w * .043f,
-                        intArrayOf(Color.WHITE, Color.argb(245, cr, cg, cb),
-                            Color.argb(0, cr, cg, cb)),
-                        floatArrayOf(0f, .34f, 1f), Shader.TileMode.CLAMP)
-                    c.drawCircle(x, lampY, w * .043f, paint)
-                    paint.shader = null
-
-                    // Short colored beam cast forward from the lamp.
-                    paint.shader = LinearGradient(x, lampY - h * .025f, x, lampY + h * .18f,
-                        intArrayOf(Color.argb((105 * pulse).toInt(), cr, cg, cb),
-                            Color.argb((48 * pulse).toInt(), cr, cg, cb), Color.TRANSPARENT),
-                        floatArrayOf(0f, .35f, 1f), Shader.TileMode.CLAMP)
-                    c.drawOval(RectF(x - w * .115f, lampY, x + w * .115f, lampY + h * .18f), paint)
-                    paint.shader = null
-                }
-            }
+            // Actual LED pixels are recolored in the source bitmap, not covered with dots.
 
             if (raining) {
                 // Three depth planes. The foreground drops are wider, softer and faster.
@@ -446,6 +462,8 @@ class SpectraWallpaperService : WallpaperService() {
             handler.removeCallbacks(animator)
             offBitmap?.recycle()
             onBitmap?.recycle()
+            tintedBitmap?.recycle()
+            tintedBitmap = null
             offBitmap = null
             onBitmap = null
             super.onDestroy()
