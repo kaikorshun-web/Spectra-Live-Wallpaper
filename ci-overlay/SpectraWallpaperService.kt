@@ -32,10 +32,9 @@ class SpectraWallpaperService : WallpaperService() {
         private var touchDownX = 0f
         private var touchDownY = 0f
         private val lampColors = intArrayOf(
-            Color.rgb(35, 125, 255), Color.rgb(255, 48, 55),
-            Color.rgb(40, 235, 105), Color.rgb(170, 65, 255),
-            Color.rgb(20, 220, 215), Color.rgb(255, 210, 35),
-            Color.rgb(255, 70, 190), Color.rgb(255, 255, 255)
+            Color.rgb(255, 35, 35),   // red
+            Color.rgb(255, 205, 20),  // yellow
+            Color.rgb(35, 235, 75)    // green
         )
         private var visible = false
         private var offBitmap: Bitmap? = null
