@@ -24,6 +24,7 @@ class SpectraWallpaperService : WallpaperService() {
         private val random = Random()
         private var lightsOn = true
         private var lampColor = Color.rgb(40, 130, 255)
+        private var headlightsNeedRecolor = true
         private var originalLeftPixels: IntArray? = null
         private var originalRightPixels: IntArray? = null
         private var lampPatchWidth = 0
@@ -99,10 +100,9 @@ class SpectraWallpaperService : WallpaperService() {
                     if (duration >= 550L) {
                         lightsOn = !lightsOn
                     } else {
-                        val current = lampColors.indexOf(lampColor).coerceAtLeast(0)
-                        lampColor = lampColors[(current + 1 + random.nextInt(lampColors.size - 1)) % lampColors.size]
-                        // Do not edit the source bitmap during touch handling.
-                        // This keeps taps responsive and avoids bitmap mutation crashes.
+                        val current = lampColors.indexOf(lampColor)
+                        lampColor = lampColors[(current + 1) % lampColors.size]
+                        headlightsNeedRecolor = true
                     }
                     touchDownAt = 0L
                     drawFrame()
@@ -150,6 +150,10 @@ class SpectraWallpaperService : WallpaperService() {
             try {
                 canvas = surfaceHolder.lockCanvas()
                 if (canvas != null) {
+                    if (lightsOn && headlightsNeedRecolor) {
+                        recolorHeadlightsInPlace()
+                        headlightsNeedRecolor = false
+                    }
                     val sourceBitmap = if (lightsOn) onBitmap else offBitmap
                     val bitmap = sourceBitmap
                     if (bitmap != null) {
