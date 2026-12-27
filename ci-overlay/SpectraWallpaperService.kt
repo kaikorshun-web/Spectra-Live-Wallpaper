@@ -97,17 +97,25 @@ class SpectraWallpaperService : WallpaperService() {
                     touchDownY = event.y
                 }
                 MotionEvent.ACTION_UP -> {
-                    val duration = System.currentTimeMillis() - touchDownAt
-                    if (duration < 550L) {
-                        if (isTouchOnHeadlight(event.x, event.y)) {
-                            // A single tap directly on either headlamp toggles both lights.
-                            lightsOn = !lightsOn
-                            headlightsNeedRecolor = true
-                        } else {
-                            // Keep color selection on the rest of the screen.
-                            val current = lampColors.indexOf(lampColor).coerceAtLeast(0)
-                            lampColor = lampColors[(current + 1) % lampColors.size]
-                            headlightsNeedRecolor = true
+                    val downAt = touchDownAt
+                    val duration = if (downAt != 0L) System.currentTimeMillis() - downAt else Long.MAX_VALUE
+                    if (duration in 0L..550L) {
+                        when {
+                            isTouchOnLeftHeadlight(event.x, event.y) -> {
+                                // Left headlamp is a dedicated ON control.
+                                lightsOn = true
+                                headlightsNeedRecolor = true
+                            }
+                            isTouchOnRightHeadlight(event.x, event.y) -> {
+                                // Right headlamp is a dedicated OFF control.
+                                lightsOn = false
+                            }
+                            else -> {
+                                // Keep color selection on the rest of the screen unchanged.
+                                val current = lampColors.indexOf(lampColor).coerceAtLeast(0)
+                                lampColor = lampColors[(current + 1) % lampColors.size]
+                                headlightsNeedRecolor = true
+                            }
                         }
                     }
                     touchDownAt = 0L
@@ -120,7 +128,27 @@ class SpectraWallpaperService : WallpaperService() {
             super.onTouchEvent(event)
         }
 
-        private fun isTouchOnHeadlight(touchX: Float, touchY: Float): Boolean {
+        private fun isTouchOnLeftHeadlight(touchX: Float, touchY: Float): Boolean =
+            isTouchInsideHeadlight(touchX, touchY, leftHeadlightContour())
+
+        private fun isTouchOnRightHeadlight(touchX: Float, touchY: Float): Boolean =
+            isTouchInsideHeadlight(touchX, touchY, rightHeadlightContour())
+
+        private fun leftHeadlightContour() = arrayOf(
+            PointF(.085f,.528f), PointF(.104f,.527f), PointF(.277f,.540f),
+            PointF(.303f,.552f), PointF(.289f,.558f), PointF(.120f,.555f), PointF(.093f,.548f)
+        )
+
+        private fun rightHeadlightContour() = arrayOf(
+            PointF(.697f,.552f), PointF(.723f,.540f), PointF(.896f,.527f),
+            PointF(.915f,.528f), PointF(.907f,.548f), PointF(.880f,.555f), PointF(.711f,.558f)
+        )
+
+        private fun isTouchInsideHeadlight(
+            touchX: Float,
+            touchY: Float,
+            polygon: Array<PointF>
+        ): Boolean {
             val bitmap = onBitmap ?: return false
             val bounds = surfaceHolder.surfaceFrame
             val canvasWidth = bounds.width().toFloat()
@@ -136,32 +164,20 @@ class SpectraWallpaperService : WallpaperService() {
             val nx = (touchX - offsetX) / drawnWidth
             val ny = (touchY - offsetY) / drawnHeight
 
-            val leftContour = arrayOf(
-                PointF(.085f,.528f), PointF(.104f,.527f), PointF(.277f,.540f),
-                PointF(.303f,.552f), PointF(.289f,.558f), PointF(.120f,.555f), PointF(.093f,.548f)
-            )
-            val rightContour = arrayOf(
-                PointF(.697f,.552f), PointF(.723f,.540f), PointF(.896f,.527f),
-                PointF(.915f,.528f), PointF(.907f,.548f), PointF(.880f,.555f), PointF(.711f,.558f)
-            )
-
-            fun contains(polygon: Array<PointF>): Boolean {
-                var inside = false
-                var j = polygon.size - 1
-                for (i in polygon.indices) {
-                    val xi = polygon[i].x
-                    val yi = polygon[i].y
-                    val xj = polygon[j].x
-                    val yj = polygon[j].y
-                    if ((yi > ny) != (yj > ny) &&
-                        nx < (xj - xi) * (ny - yi) / (yj - yi + 0.000001f) + xi) {
-                        inside = !inside
-                    }
-                    j = i
+            var inside = false
+            var j = polygon.size - 1
+            for (i in polygon.indices) {
+                val xi = polygon[i].x
+                val yi = polygon[i].y
+                val xj = polygon[j].x
+                val yj = polygon[j].y
+                if ((yi > ny) != (yj > ny) &&
+                    nx < (xj - xi) * (ny - yi) / (yj - yi + 0.000001f) + xi) {
+                    inside = !inside
                 }
-                return inside
+                j = i
             }
-            return contains(leftContour) || contains(rightContour)
+            return inside
         }
 
         private fun fetchWeather() {
