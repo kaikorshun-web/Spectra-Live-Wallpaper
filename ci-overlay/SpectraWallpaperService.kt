@@ -1,6 +1,12 @@
 package com.sanek.spectralive
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.*
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.service.wallpaper.WallpaperService
@@ -10,6 +16,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Random
+import java.util.Locale
 import kotlin.math.max
 
 private data class Particle(var x: Float, var y: Float, val speed: Float, val size: Float)
@@ -22,6 +29,31 @@ class SpectraWallpaperService : WallpaperService() {
         private val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val random = Random()
+        private val locationManager = getSystemService(LOCATION_SERVICE) as LocationManager
+        private var currentLatitude: Double? = null
+        private var currentLongitude: Double? = null
+        private var locationUpdatesStarted = false
+        private val locationListener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                val oldLat = currentLatitude
+                val oldLon = currentLongitude
+                currentLatitude = location.latitude
+                currentLongitude = location.longitude
+                if (oldLat == null || oldLon == null) {
+                    fetchWeather()
+                } else {
+                    val distance = FloatArray(1)
+                    Location.distanceBetween(oldLat, oldLon, location.latitude, location.longitude, distance)
+                    if (distance[0] >= 500f || System.currentTimeMillis() - lastUpdate >= 30 * 60 * 1000L) {
+                        fetchWeather()
+                    }
+                }
+            }
+            override fun onProviderEnabled(provider: String) {}
+            override fun onProviderDisabled(provider: String) {}
+            @Deprecated("Deprecated by Android")
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+        }
         private var lightsOn = true
         private var lampColor = Color.rgb(40, 130, 255)
         private var headlightsNeedRecolor = true
@@ -53,7 +85,7 @@ class SpectraWallpaperService : WallpaperService() {
             override fun run() {
                 if (!visible) return
                 frame++
-                if (System.currentTimeMillis() - lastUpdate >= 30 * 60 * 1000L) fetchWeather()
+                if (currentLatitude != null && System.currentTimeMillis() - lastUpdate >= 30 * 60 * 1000L) fetchWeather()
                 drawFrame()
                 handler.postDelayed(this, 80L)
             }
@@ -71,7 +103,7 @@ class SpectraWallpaperService : WallpaperService() {
             repeat(90) { rain.add(Particle(random.nextFloat(), random.nextFloat(), .012f + random.nextFloat() * .014f, 2f)) }
             repeat(75) { snow.add(Particle(random.nextFloat(), random.nextFloat(), .0015f + random.nextFloat() * .004f, 2f + random.nextFloat() * 3f)) }
             repeat(12) { fog.add(Particle(random.nextFloat(), random.nextFloat(), .0005f, .12f + random.nextFloat() * .18f)) }
-            fetchWeather()
+            startLocationUpdates()
         }
 
         override fun onVisibilityChanged(isVisible: Boolean) {
@@ -80,7 +112,8 @@ class SpectraWallpaperService : WallpaperService() {
             if (isVisible) {
                 drawFrame()
                 handler.post(animator)
-                if (System.currentTimeMillis() - lastUpdate >= 30 * 60 * 1000L) fetchWeather()
+                startLocationUpdates()
+                if (currentLatitude != null && System.currentTimeMillis() - lastUpdate >= 30 * 60 * 1000L) fetchWeather()
             }
         }
 
@@ -180,14 +213,52 @@ class SpectraWallpaperService : WallpaperService() {
             return inside
         }
 
+        private fun hasLocationPermission(): Boolean =
+            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+        @Suppress("MissingPermission")
+        private fun startLocationUpdates() {
+            if (!hasLocationPermission() || locationUpdatesStarted) return
+            try {
+                // Use the freshest cached fix immediately, then follow the phone as it moves.
+                var bestLocation: Location? = null
+                for (provider in locationManager.getProviders(true)) {
+                    val known = locationManager.getLastKnownLocation(provider) ?: continue
+                    if (bestLocation == null || known.time > bestLocation!!.time) bestLocation = known
+                }
+                bestLocation?.let {
+                    currentLatitude = it.latitude
+                    currentLongitude = it.longitude
+                }
+                for (provider in locationManager.getProviders(true)) {
+                    locationManager.requestLocationUpdates(provider, 10 * 60 * 1000L, 500f, locationListener, Looper.getMainLooper())
+                }
+                locationUpdatesStarted = true
+                if (currentLatitude != null && (lastUpdate == 0L || System.currentTimeMillis() - lastUpdate >= 30 * 60 * 1000L)) {
+                    fetchWeather()
+                }
+            } catch (_: SecurityException) {
+                // Location permission can be revoked while the wallpaper is running.
+            } catch (_: IllegalArgumentException) {
+                // A device may not expose every location provider.
+            }
+        }
+
         private fun fetchWeather() {
+            val latitude = currentLatitude ?: return
+            val longitude = currentLongitude ?: return
             if (loading) return
             loading = true
-            lastUpdate = System.currentTimeMillis()
             Thread {
                 var connection: HttpURLConnection? = null
                 try {
-                    val endpoint = "https://api.open-meteo.com/v1/forecast?latitude=61.7849&longitude=34.3469&current=temperature_2m,weather_code&timezone=Europe%2FMoscow"
+                    val endpoint = String.format(
+                        Locale.US,
+                        "https://api.open-meteo.com/v1/forecast?latitude=%.5f&longitude=%.5f&current=temperature_2m,weather_code&timezone=auto",
+                        latitude,
+                        longitude
+                    )
                     connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                         connectTimeout = 10000
                         readTimeout = 10000
@@ -204,6 +275,7 @@ class SpectraWallpaperService : WallpaperService() {
                 } catch (_: Exception) {
                     handler.post {
                         loading = false
+                        if (lastUpdate == 0L) lastUpdate = System.currentTimeMillis() - 25 * 60 * 1000L
                         if (visible) drawFrame()
                     }
                 } finally {
@@ -558,6 +630,7 @@ class SpectraWallpaperService : WallpaperService() {
         override fun onDestroy() {
             visible = false
             handler.removeCallbacks(animator)
+            try { locationManager.removeUpdates(locationListener) } catch (_: Exception) {}
             offBitmap?.recycle()
             onBitmap?.recycle()
             originalLeftPixels = null
